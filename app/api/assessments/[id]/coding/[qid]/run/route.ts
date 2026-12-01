@@ -43,7 +43,7 @@ export async function POST(
     }
 
     // Rate-limit check per user (Amendment 4)
-    const rateCheck = checkUserCodingExecutionRateLimit(user.id);
+    const rateCheck = await checkUserCodingExecutionRateLimit(user.id);
     if (!rateCheck.allowed) {
       return NextResponse.json(
         {

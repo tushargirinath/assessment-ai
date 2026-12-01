@@ -88,6 +88,25 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
     neededAiCount: number;
     canFulfillFromLibraryOnly: boolean;
   } | null>(null);
+  const [runnerReady, setRunnerReady] = React.useState<boolean>(true);
+
+  React.useEffect(() => {
+    // Warm up the AI service in the background when a signed-in user opens the setup screen
+    fetch("/api/ai/warmup", { method: "POST" }).catch(() => {});
+    fetch("/api/runner/health")
+      .then((res) => (res.ok ? res.json() : { ready: false }))
+      .then((data) => {
+        const isReady = Boolean(data?.ready);
+        setRunnerReady(isReady);
+        if (!isReady) {
+          setMode("MCQ");
+        }
+      })
+      .catch(() => {
+        setRunnerReady(false);
+        setMode("MCQ");
+      });
+  }, []);
 
   const isGeneral = selectedArea?.assessmentClassification === "GENERAL";
 
@@ -262,7 +281,7 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
     setIsCustom(false);
     setSelectedSkills([]);
     setSubmitError(null);
-    if (jt.assessmentFlow === "CODING") {
+    if (jt.assessmentFlow === "CODING" && runnerReady) {
       setMode("CODING");
       setRequestedCount(QUESTION_LIMITS.CODING.default);
     } else {
@@ -567,9 +586,14 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
 
                             <button
                               type="button"
-                              onClick={() => setMode("CODING")}
+                              disabled={!runnerReady}
+                              onClick={() => {
+                                if (runnerReady) setMode("CODING");
+                              }}
                               className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm font-medium transition-all ${
-                                mode === "CODING"
+                                !runnerReady
+                                  ? "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70"
+                                  : mode === "CODING"
                                   ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
                                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                               }`}
@@ -578,6 +602,11 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
                               <span>Coding assessment</span>
                             </button>
                           </div>
+                          {!runnerReady && (
+                            <p className="text-xs text-slate-500">
+                              Coding assessments are not available right now.
+                            </p>
+                          )}
                         </div>
                       )}
 

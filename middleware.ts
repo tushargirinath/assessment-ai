@@ -27,8 +27,13 @@ export async function middleware(request: NextRequest) {
         response = NextResponse.next({
           request,
         });
+        const isProd = process.env.NODE_ENV === "production";
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
+          response.cookies.set(name, value, {
+            ...options,
+            secure: isProd ? true : options?.secure,
+            sameSite: options?.sameSite ?? "lax",
+          })
         );
       },
     },

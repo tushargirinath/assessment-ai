@@ -16,7 +16,7 @@ import {
   MAX_AI_TIME_BUDGET_MS,
 } from "@/lib/constants";
 
-export const maxDuration = 60; // Amendment 4
+// maxDuration is configured centrally in vercel.json
 
 export async function POST(
   _request: NextRequest,
@@ -159,7 +159,7 @@ export async function POST(
 
     if (remainingCount > 0) {
       // Check AI rate limit (Amendment 5)
-      const rateLimitCheck = checkUserAiRateLimit(user.id);
+      const rateLimitCheck = await checkUserAiRateLimit(user.id);
       if (!rateLimitCheck.allowed) {
         return NextResponse.json(
           {

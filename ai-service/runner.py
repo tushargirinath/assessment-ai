@@ -132,7 +132,21 @@ def ensure_runner_image(image_name: str) -> bool:
 def get_runner_health() -> Dict[str, Any]:
     """Safe runner health check that does not expose internal paths or env values."""
     mode = get_runner_mode()
+    if mode == "disabled":
+        return {
+            "ready": False,
+            "mode": "disabled",
+            "reason": "runner unavailable",
+            "images": {"python": False, "javascript": False},
+        }
     if mode == "local-dev":
+        if get_environment() == "production":
+            return {
+                "ready": False,
+                "mode": "disabled",
+                "reason": "runner unavailable",
+                "images": {"python": False, "javascript": False},
+            }
         return {
             "ready": True,
             "mode": "local-dev",
@@ -507,7 +521,9 @@ def execute_code(
     runner_mode = get_runner_mode()
     env = get_environment()
 
-    if runner_mode == "docker":
+    if runner_mode == "disabled":
+        raise RuntimeError("runner unavailable")
+    elif runner_mode == "docker":
         if not is_docker_reachable():
             raise RuntimeError("Docker not running")
 
@@ -525,4 +541,4 @@ def execute_code(
         logger.warning("LOUD WARNING: Running code runner in UNSANDBOXED local-dev mode.")
         return execute_in_subprocess(harness_code, lang, marker, calculated_timeout)
     else:
-        raise RuntimeError(f"Unknown CODE_RUNNER_MODE: '{runner_mode}'. Must be 'docker' or 'local-dev'.")
+        raise RuntimeError(f"Unknown CODE_RUNNER_MODE: '{runner_mode}'. Must be 'docker', 'local-dev', or 'disabled'.")

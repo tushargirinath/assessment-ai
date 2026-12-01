@@ -98,7 +98,7 @@ export async function POST(
 
   // 3. Rate limiting for AI operations (10 calls per user per hour)
   if (body.generate || body.pastedText) {
-    const rateCheck = checkUserAiRateLimit(user.id);
+    const rateCheck = await checkUserAiRateLimit(user.id);
     if (!rateCheck.allowed) {
       return NextResponse.json(
         {

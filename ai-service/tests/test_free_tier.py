@@ -2,81 +2,35 @@ import os
 import sys
 import unittest
 from unittest.mock import MagicMock, patch
-import tempfile
-from pathlib import Path
 
 # Ensure ai-service root is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 os.environ["TESTING"] = "1"
-os.environ["AI_FREE_TIER_MODE"] = "1"
-os.environ["AI_REQUESTS_PER_MINUTE"] = "3"
-os.environ["AI_REQUESTS_PER_DAY"] = "5"
+os.environ["LLM_BASE_URL"] = "https://openrouter.ai/api/v1"
 os.environ["LLM_API_KEY"] = "mock-free-tier-test-key"
 os.environ["LLM_MODEL"] = "deepseek/deepseek-chat:free"
 os.environ["LLM_FALLBACK_MODELS"] = "meta-llama/llama-3.3-70b-instruct:free,qwen/qwen-2.5-coder-32b-instruct:free"
+os.environ["AI_SERVICE_SECRET"] = "test-secret"
 
-from quota import QuotaManager, DailyQuotaExceededError, RateLimitExceededError
-from llm import repair_json_string, generate_structured, get_llm_config
+from fastapi.testclient import TestClient
 from pydantic import BaseModel
+from llm import (
+    repair_json_string,
+    generate_structured,
+    reset_llm_request_count,
+    get_llm_request_count,
+)
+from main import app, validate_startup_env
+from runner import get_runner_health, execute_code
+
 
 class DummyResponse(BaseModel):
     name: str
     count: int
 
-class TestFreeTierAI(unittest.TestCase):
-    def setUp(self):
-        # Create fresh isolated database for each test
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.db_path = str(Path(self.temp_dir.name) / "test_quota.db")
-        self.manager = QuotaManager(db_path=self.db_path)
 
-    def tearDown(self):
-        self.temp_dir.cleanup()
-
-    def test_daily_counter_persistence_and_limit(self):
-        """Asserts daily quota counts up and raises DailyQuotaExceededError when limit is hit."""
-        limit = self.manager.requests_per_day  # 5
-        # Allow sufficient per-minute capacity during daily counter test
-        with patch.object(QuotaManager, "requests_per_minute", 100):
-            for _ in range(limit):
-                self.manager.check_and_consume_quota()
-
-            self.assertEqual(self.manager.get_requests_today(), limit)
-
-            # 6th call must raise DailyQuotaExceededError
-            with self.assertRaises(DailyQuotaExceededError) as ctx:
-                self.manager.check_and_consume_quota()
-            self.assertIn("The daily free AI quota is used up", str(ctx.exception))
-            self.assertIn("5:30 AM IST", str(ctx.exception))
-
-    def test_daily_counter_resets_on_new_utc_day(self):
-        """Simulates UTC day rollover and ensures counter starts at 0 for the new date."""
-        yesterday_str = "2026-11-29"
-        today_str = "2026-11-30"
-
-        # Record requests for yesterday
-        with self.manager._lock:
-            with self.manager._connection() as conn:
-                with conn:
-                    conn.execute(
-                        "INSERT INTO ai_daily_usage (date_utc, count, updated_at) VALUES (?, ?, ?)",
-                        (yesterday_str, 5, "2026-11-29T23:59:59Z")
-                    )
-
-        self.assertEqual(self.manager.get_requests_today(yesterday_str), 5)
-        self.assertEqual(self.manager.get_requests_today(today_str), 0)
-
-    def test_per_minute_rate_limiter(self):
-        """Asserts in-memory sliding window enforces requests per minute."""
-        limit = self.manager.requests_per_minute  # 3
-        now = 1000.0
-
-        for i in range(limit):
-            self.manager._minute_timestamps.append(now + i)
-
-        self.assertEqual(self.manager.get_requests_this_minute(now=now + limit), limit)
-
+class TestStatelessAIService(unittest.TestCase):
     def test_json_repair_noisy_and_fenced_markdown(self):
         """Asserts json repair step extracts valid JSON from markdown fences, commentary and trailing commas."""
         noisy_output = """
@@ -94,12 +48,11 @@ class TestFreeTierAI(unittest.TestCase):
         self.assertEqual(parsed.name, "Test Item")
         self.assertEqual(parsed.count, 42)
 
-    def test_fallback_model_chain_on_rate_limit(self):
-        """Asserts model chain falls back from primary to secondary model when 429 occurs."""
+    def test_fallback_model_chain_and_request_counting(self):
+        """Asserts model chain falls back on 429 and counts exact LLM requests made (including retries)."""
         mock_client = MagicMock()
-
-        # Primary model returns RateLimitError (429), secondary model succeeds
         from openai import RateLimitError
+
         rate_limit_err = RateLimitError(
             message="Rate limit exceeded",
             response=MagicMock(status_code=429, headers={}),
@@ -112,21 +65,65 @@ class TestFreeTierAI(unittest.TestCase):
 
         mock_client.chat.completions.create.side_effect = [rate_limit_err, mock_success]
 
-        with patch("llm.quota_manager.check_and_consume_quota"):
-            result = generate_structured(
-                prompt="Generate dummy",
-                schema=DummyResponse,
-                client=mock_client,
-            )
+        reset_llm_request_count()
+        result = generate_structured(
+            prompt="Generate dummy",
+            schema=DummyResponse,
+            client=mock_client,
+        )
 
         self.assertEqual(result.name, "Fallback Item")
         self.assertEqual(result.count, 10)
-        # Verify both models in chain were called
+        self.assertEqual(get_llm_request_count(), 2)
         self.assertEqual(mock_client.chat.completions.create.call_count, 2)
-        first_call_model = mock_client.chat.completions.create.call_args_list[0].kwargs["model"]
-        second_call_model = mock_client.chat.completions.create.call_args_list[1].kwargs["model"]
-        self.assertEqual(first_call_model, "deepseek/deepseek-chat:free")
-        self.assertEqual(second_call_model, "meta-llama/llama-3.3-70b-instruct:free")
+        self.assertEqual(
+            mock_client.chat.completions.create.call_args_list[0].kwargs["model"],
+            "deepseek/deepseek-chat:free",
+        )
+        self.assertEqual(
+            mock_client.chat.completions.create.call_args_list[1].kwargs["model"],
+            "meta-llama/llama-3.3-70b-instruct:free",
+        )
+
+    def test_startup_env_validation_fails_when_missing(self):
+        """Startup validation must fail clearly when required env vars are missing."""
+        with patch.dict(os.environ, {"LLM_API_KEY": ""}, clear=False):
+            with self.assertRaises(RuntimeError) as ctx:
+                validate_startup_env()
+            self.assertIn("LLM_API_KEY", str(ctx.exception))
+
+    def test_runner_disabled_mode(self):
+        """CODE_RUNNER_MODE=disabled reports ready=False without touching Docker and blocks execution."""
+        with patch.dict(os.environ, {"CODE_RUNNER_MODE": "disabled", "ENVIRONMENT": "production"}):
+            health = get_runner_health()
+            self.assertFalse(health["ready"])
+            self.assertEqual(health["mode"], "disabled")
+
+            with self.assertRaises(RuntimeError) as ctx:
+                execute_code("python", "def f(x): return x", "f", [{"input": [1], "expectedOutput": 1}])
+            self.assertIn("runner unavailable", str(ctx.exception))
+
+            client = TestClient(app)
+            res = client.post(
+                "/v1/coding/execute",
+                headers={"X-AI-Secret": "test-secret"},
+                json={
+                    "language": "python",
+                    "code": "def f(x): return x",
+                    "functionName": "f",
+                    "tests": [{"input": [1], "expectedOutput": 1}],
+                },
+            )
+            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.json()["detail"], "runner unavailable")
+
+    def test_production_refuses_local_dev_runner(self):
+        """ENVIRONMENT=production must refuse CODE_RUNNER_MODE=local-dev."""
+        with patch.dict(os.environ, {"CODE_RUNNER_MODE": "local-dev", "ENVIRONMENT": "production"}):
+            with self.assertRaises(RuntimeError) as ctx:
+                execute_code("python", "def f(x): return x", "f", [{"input": [1], "expectedOutput": 1}])
+            self.assertIn("production", str(ctx.exception).lower())
+
 
 if __name__ == "__main__":
     unittest.main()

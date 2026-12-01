@@ -117,7 +117,7 @@ export async function POST(
       }
     } else {
       // Need AI replacement. Check rate limit first (Amendment 5)
-      const rateLimitCheck = checkUserAiRateLimit(user.id);
+      const rateLimitCheck = await checkUserAiRateLimit(user.id);
       if (!rateLimitCheck.allowed) {
         // Fallback: check if ANY other final skill has an eligible library question
         const allFinalSkillIds = assessment.assessmentSkills.map((as) => as.skillId);

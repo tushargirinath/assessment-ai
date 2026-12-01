@@ -368,3 +368,22 @@ model UserQuestionHistory {
   @@index([userId], map: "idx_uqh_user")
   @@map("user_question_history")
 }
+
+model UserRateLimit {
+  id        String   @id
+  userId    String   @map("user_id")
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, kind, createdAt], map: "idx_user_rate_limits_lookup")
+  @@index([createdAt], map: "idx_user_rate_limits_created_at")
+  @@map("user_rate_limits")
+}
+
+model AiDailyQuota {
+  dateUtc   String   @id @map("date_utc")
+  count     Int      @default(0)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_daily_quota")
+}

@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import fs from "fs";
+import path from "path";
 import {
   calculateAiSkillAllocation,
   shuffleAiQuestionOptions,
@@ -22,11 +24,49 @@ import {
   GeneratedQuestionSchema,
   GenerateQuestionsResponseSchema,
 } from "@/lib/ai-client";
-import { checkUserAiRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
+
+const mockRateRows: Array<{ id: string; userId: string; kind: string; createdAt: Date }> = [];
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: async (fn: (tx: any) => Promise<any>) => {
+      const tx = {
+        userRateLimit: {
+          deleteMany: async ({ where }: any) => {
+            const lt = where?.createdAt?.lt as Date | undefined;
+            if (lt) {
+              for (let i = mockRateRows.length - 1; i >= 0; i--) {
+                if (mockRateRows[i].createdAt < lt) mockRateRows.splice(i, 1);
+              }
+            }
+            return { count: 0 };
+          },
+          findMany: async ({ where }: any) => {
+            return mockRateRows
+              .filter(
+                (r) =>
+                  r.userId === where.userId &&
+                  r.kind === where.kind &&
+                  r.createdAt >= where.createdAt.gte
+              )
+              .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          },
+          create: async ({ data }: any) => {
+            mockRateRows.push(data);
+            return data;
+          },
+        },
+      };
+      return fn(tx);
+    },
+  },
+}));
+
+import { checkUserAiRateLimit } from "@/lib/rate-limit";
 
 describe("Phase 4 - Question Engine, State Machine, Allocation & Zero-Leak DTOs", () => {
   beforeEach(() => {
-    resetRateLimitStore();
+    mockRateRows.length = 0;
   });
 
   describe("State Machine & Lifecycle Rules (Amendment 1 & 9)", () => {
@@ -252,16 +292,16 @@ describe("Phase 4 - Question Engine, State Machine, Allocation & Zero-Leak DTOs"
       process.env.AI_RATE_LIMIT_PER_HOUR = originalEnv;
     });
 
-    it("reads custom limit from AI_RATE_LIMIT_PER_HOUR env var", () => {
+    it("reads custom limit from AI_RATE_LIMIT_PER_HOUR env var", async () => {
       process.env.AI_RATE_LIMIT_PER_HOUR = "5";
       const user = "test-user-limit";
 
       for (let i = 0; i < 5; i++) {
-        expect(checkUserAiRateLimit(user).allowed).toBe(true);
+        expect((await checkUserAiRateLimit(user)).allowed).toBe(true);
       }
 
       // 6th call rejected
-      const rejected = checkUserAiRateLimit(user);
+      const rejected = await checkUserAiRateLimit(user);
       expect(rejected.allowed).toBe(false);
       expect(rejected.remaining).toBe(0);
     });
@@ -391,7 +431,11 @@ describe("Phase 4 - Question Engine, State Machine, Allocation & Zero-Leak DTOs"
         MAX_SHORTFALL_RETRY_ROUNDS,
         MAX_AI_TIME_BUDGET_MS,
       } = await import("@/lib/constants");
-      const { maxDuration } = await import("@/app/api/assessments/[id]/generate/route");
+      const vercelConfig = JSON.parse(
+        fs.readFileSync(path.resolve(process.cwd(), "vercel.json"), "utf-8")
+      );
+      const maxDuration =
+        vercelConfig.functions["app/api/assessments/[id]/generate/route.ts"].maxDuration;
 
       expect(MAX_SHORTFALL_RETRY_ROUNDS).toBe(3);
       expect(MAX_AI_TIME_BUDGET_MS).toBeLessThan(maxDuration * 1000);

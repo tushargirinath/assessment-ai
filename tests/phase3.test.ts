@@ -1,15 +1,53 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   extractSkillsDeterministic,
   AMBIGUOUS_DETERMINISTIC_EXCLUSIONS,
   SKILL_ALIASES,
   SkillLookupItem,
 } from "@/lib/skills/normalize";
-import { checkUserAiRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
+
+const mockRateRows: Array<{ id: string; userId: string; kind: string; createdAt: Date }> = [];
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: async (fn: (tx: any) => Promise<any>) => {
+      const tx = {
+        userRateLimit: {
+          deleteMany: async ({ where }: any) => {
+            const lt = where?.createdAt?.lt as Date | undefined;
+            if (lt) {
+              for (let i = mockRateRows.length - 1; i >= 0; i--) {
+                if (mockRateRows[i].createdAt < lt) mockRateRows.splice(i, 1);
+              }
+            }
+            return { count: 0 };
+          },
+          findMany: async ({ where }: any) => {
+            return mockRateRows
+              .filter(
+                (r) =>
+                  r.userId === where.userId &&
+                  r.kind === where.kind &&
+                  r.createdAt >= where.createdAt.gte
+              )
+              .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          },
+          create: async ({ data }: any) => {
+            mockRateRows.push(data);
+            return data;
+          },
+        },
+      };
+      return fn(tx);
+    },
+  },
+}));
+
+import { checkUserAiRateLimit } from "@/lib/rate-limit";
 
 describe("Phase 3 - JD, Skill Extraction & AI Service Integration", () => {
   beforeEach(() => {
-    resetRateLimitStore();
+    mockRateRows.length = 0;
   });
 
   describe("Deterministic Skill Normalizer & Text Matcher", () => {
@@ -88,34 +126,34 @@ describe("Phase 3 - JD, Skill Extraction & AI Service Integration", () => {
       delete process.env.AI_RATE_LIMIT_PER_HOUR;
     });
 
-    it("allows up to 10 AI requests per user within an hour", () => {
+    it("allows up to 10 AI requests per user within an hour", async () => {
       const userId = "user-123";
 
       for (let i = 1; i <= 10; i++) {
-        const check = checkUserAiRateLimit(userId);
+        const check = await checkUserAiRateLimit(userId);
         expect(check.allowed).toBe(true);
         expect(check.remaining).toBe(10 - i);
       }
 
       // 11th call exceeds limit
-      const blocked = checkUserAiRateLimit(userId);
+      const blocked = await checkUserAiRateLimit(userId);
       expect(blocked.allowed).toBe(false);
       expect(blocked.remaining).toBe(0);
       expect(blocked.resetTimeMs).toBeGreaterThan(Date.now());
     });
 
-    it("isolates rate limits between different users", () => {
+    it("isolates rate limits between different users", async () => {
       const userA = "user-a";
       const userB = "user-b";
 
       // Exhaust user A
       for (let i = 0; i < 10; i++) {
-        checkUserAiRateLimit(userA);
+        await checkUserAiRateLimit(userA);
       }
-      expect(checkUserAiRateLimit(userA).allowed).toBe(false);
+      expect((await checkUserAiRateLimit(userA)).allowed).toBe(false);
 
       // User B should still be allowed
-      const userBCheck = checkUserAiRateLimit(userB);
+      const userBCheck = await checkUserAiRateLimit(userB);
       expect(userBCheck.allowed).toBe(true);
       expect(userBCheck.remaining).toBe(9);
     });

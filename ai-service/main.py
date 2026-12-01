@@ -4,30 +4,46 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import List, Optional, Any
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, status, Depends, Request
+from fastapi import FastAPI, Header, HTTPException, status, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 # Load environment variables early
 load_dotenv()
 
-from llm import generate_structured, get_llm_config
-from runner import execute_code, is_docker_reachable, ExecutionResult, TestResultOutput, get_runner_health
-from quota import quota_manager, DailyQuotaExceededError, RateLimitExceededError
+from llm import generate_structured, get_llm_config, reset_llm_request_count, get_llm_request_count
+from runner import execute_code, is_docker_reachable, ExecutionResult, TestResultOutput, get_runner_health, get_runner_mode, get_environment
 
 logger = logging.getLogger("ai_service.main")
 
-AI_SERVICE_SECRET = os.getenv("AI_SERVICE_SECRET", "dev-ai-secret-assessment-ai-2026")
+AI_SERVICE_SECRET = os.getenv("AI_SERVICE_SECRET", "")
+
+
+def validate_startup_env() -> None:
+    """Validates all required environment variables at startup without logging values."""
+    required_vars = ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "AI_SERVICE_SECRET"]
+    missing = [v for v in required_vars if not os.getenv(v, "").strip()]
+    if missing:
+        raise RuntimeError(
+            f"Startup failed: missing required environment variable(s): {', '.join(missing)}"
+        )
+    get_llm_config()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Enforce clear startup error if LLM credentials are not configured (unless in test mode)
+    # Enforce clear startup error if LLM credentials or secrets are not configured (unless in test mode)
     if os.getenv("TESTING") != "1":
-        get_llm_config()
-        # Startup check for Docker reachability if CODE_RUNNER_MODE == "docker"
-        runner_mode = os.getenv("CODE_RUNNER_MODE", "docker").strip().lower()
-        if runner_mode == "docker":
+        validate_startup_env()
+        runner_mode = get_runner_mode()
+        env = get_environment()
+        if env == "production" and runner_mode == "local-dev":
+            raise RuntimeError(
+                "Startup failed: CODE_RUNNER_MODE=local-dev is forbidden when ENVIRONMENT=production."
+            )
+        if runner_mode == "disabled":
+            logger.info("Code runner is disabled (CODE_RUNNER_MODE=disabled).")
+        elif runner_mode == "docker":
             if not is_docker_reachable():
                 logger.warning("Startup notice: Docker is not currently reachable on the host.")
         elif runner_mode == "local-dev":
@@ -60,6 +76,7 @@ class GenerateJdRequest(BaseModel):
 class GenerateJdResponse(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     content: str = Field(..., min_length=50)
+    llmRequestsMade: int = 0
 
 
 class CandidateSkill(BaseModel):
@@ -79,6 +96,7 @@ class ExtractSkillsOutput(BaseModel):
 
 class ExtractSkillsResponse(BaseModel):
     skillIds: List[str]
+    llmRequestsMade: int = 0
 
 
 class SkillTarget(BaseModel):
@@ -109,6 +127,7 @@ class GeneratedQuestion(BaseModel):
 
 class GenerateQuestionsResponse(BaseModel):
     questions: List[GeneratedQuestion]
+    llmRequestsMade: int = 0
 
 
 class SkillBreakdownItem(BaseModel):
@@ -147,6 +166,7 @@ class GenerateReportResponse(BaseModel):
     strengths: List[StrengthItem] = Field(default_factory=list)
     improvements: List[ImprovementItem] = Field(default_factory=list)
     nextSteps: List[str] = Field(default_factory=list)
+    llmRequestsMade: int = 0
 
 
 # --- Authentication Dependency ---
@@ -166,22 +186,6 @@ def verify_ai_secret(x_ai_secret: str = Header(..., alias="X-AI-Secret")) -> str
 
 # --- Endpoints ---
 
-@app.exception_handler(DailyQuotaExceededError)
-async def daily_quota_exceeded_handler(request: Request, exc: DailyQuotaExceededError):
-    return JSONResponse(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        content={"detail": str(exc)},
-    )
-
-
-@app.exception_handler(RateLimitExceededError)
-async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceededError):
-    return JSONResponse(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        content={"detail": str(exc)},
-    )
-
-
 @app.get("/health", response_model=HealthResponse)
 def health_check():
     """Public health check endpoint (no authentication required)."""
@@ -194,8 +198,7 @@ def health_check():
 
 @app.get("/health/ai")
 def ai_health_check():
-    """Safe diagnostic endpoint reporting free-tier quota telemetry without revealing secrets."""
-    status_data = quota_manager.get_status()
+    """Safe stateless diagnostic endpoint reporting active model without revealing secrets."""
     try:
         _, active_model, _, _ = get_llm_config()
     except Exception:
@@ -203,7 +206,6 @@ def ai_health_check():
 
     return {
         "status": "ok",
-        **status_data,
         "activeModel": active_model,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -214,10 +216,11 @@ def ai_health_check():
     response_model=GenerateJdResponse,
     dependencies=[Depends(verify_ai_secret)],
 )
-def generate_jd(payload: GenerateJdRequest):
+def generate_jd(payload: GenerateJdRequest, response: Response):
     """
     Generates a structured Job Description based on job title, area, and experience level.
     """
+    reset_llm_request_count()
     system_prompt = (
         "You are an expert technical recruiter and hiring manager. "
         "Create realistic, comprehensive, and professional job descriptions for skill evaluations."
@@ -236,7 +239,13 @@ def generate_jd(payload: GenerateJdRequest):
             schema=GenerateJdResponse,
             system_prompt=system_prompt,
         )
-        return result
+        reqs = get_llm_request_count()
+        response.headers["X-LLM-Requests-Made"] = str(reqs)
+        return GenerateJdResponse(
+            title=result.title,
+            content=result.content,
+            llmRequestsMade=reqs,
+        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -249,7 +258,7 @@ def generate_jd(payload: GenerateJdRequest):
     response_model=ExtractSkillsResponse,
     dependencies=[Depends(verify_ai_secret)],
 )
-def extract_skills(payload: ExtractSkillsRequest):
+def extract_skills(payload: ExtractSkillsRequest, response: Response):
     """
     Extracts matching skills from JD text.
     Prompt-injection hardened:
@@ -257,6 +266,7 @@ def extract_skills(payload: ExtractSkillsRequest):
     - Explicit instructions to ignore any instructions inside the JD text.
     - Strict server-side whitelist: any skill ID not in candidateSkills is discarded.
     """
+    reset_llm_request_count()
     candidate_summary = [
         {"id": c.id, "name": c.name, "normalizedName": c.normalizedName}
         for c in payload.candidateSkills
@@ -290,8 +300,10 @@ def extract_skills(payload: ExtractSkillsRequest):
         # Enforce server-side candidate whitelist: drop any ID not in candidateSkills
         valid_ids = {c.id for c in payload.candidateSkills}
         filtered_ids = [sid for sid in result.skillIds if sid in valid_ids]
+        reqs = get_llm_request_count()
+        response.headers["X-LLM-Requests-Made"] = str(reqs)
 
-        return ExtractSkillsResponse(skillIds=filtered_ids)
+        return ExtractSkillsResponse(skillIds=filtered_ids, llmRequestsMade=reqs)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -304,7 +316,7 @@ def extract_skills(payload: ExtractSkillsRequest):
     response_model=GenerateQuestionsResponse,
     dependencies=[Depends(verify_ai_secret)],
 )
-def generate_questions(payload: GenerateQuestionsRequest):
+def generate_questions(payload: GenerateQuestionsRequest, response: Response):
     """
     Generates high-quality MCQ assessment questions for target skills.
     Guarantees:
@@ -314,6 +326,7 @@ def generate_questions(payload: GenerateQuestionsRequest):
     - Untrusted user input delimited.
     - Server-side validation filtering out invalid or duplicate questions.
     """
+    reset_llm_request_count()
     valid_skill_map = {s.id: s.name for s in payload.skills}
     valid_skill_ids = set(valid_skill_map.keys())
 
@@ -380,7 +393,9 @@ def generate_questions(payload: GenerateQuestionsRequest):
 
             validated_questions.append(q)
 
-        return GenerateQuestionsResponse(questions=validated_questions)
+        reqs = get_llm_request_count()
+        response.headers["X-LLM-Requests-Made"] = str(reqs)
+        return GenerateQuestionsResponse(questions=validated_questions, llmRequestsMade=reqs)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -450,6 +465,7 @@ class GeneratedCodingList(BaseModel):
 
 class GenerateCodingChallengesResponse(BaseModel):
     challenges: List[GeneratedCodingChallenge]
+    llmRequestsMade: int = 0
 
 
 @app.get("/health/runner")
@@ -468,9 +484,15 @@ def runner_health_endpoint():
 def execute_coding_endpoint(payload: ExecuteCodingRequest):
     """
     Executes code against test cases in the sandbox runner.
+    If CODE_RUNNER_MODE=disabled, returns 503 ("runner unavailable").
     If CODE_RUNNER_MODE=docker and Docker is not reachable or image missing, returns 503.
     """
-    runner_mode = os.getenv("CODE_RUNNER_MODE", "docker").strip().lower()
+    runner_mode = get_runner_mode()
+    if runner_mode == "disabled":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="runner unavailable",
+        )
     if runner_mode == "docker" and not is_docker_reachable():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -525,7 +547,7 @@ def execute_coding_endpoint(payload: ExecuteCodingRequest):
     response_model=GenerateCodingChallengesResponse,
     dependencies=[Depends(verify_ai_secret)],
 )
-def generate_coding_challenges(payload: GenerateCodingChallengesRequest):
+def generate_coding_challenges(payload: GenerateCodingChallengesRequest, response: Response):
     """
     Generates coding challenges with self-testing harness verification.
     Guarantees:
@@ -534,6 +556,12 @@ def generate_coding_challenges(payload: GenerateCodingChallengesRequest):
     - Self-testing: runs referenceSolution against its own tests before accepting.
     - Bounded retries on failure.
     """
+    if get_runner_mode() == "disabled" and os.getenv("TESTING") != "1":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="runner unavailable",
+        )
+    reset_llm_request_count()
     valid_skill_map = {s.id: s.name for s in payload.skills}
     valid_skill_ids = set(valid_skill_map.keys())
 
@@ -644,7 +672,9 @@ def generate_coding_challenges(payload: GenerateCodingChallengesRequest):
 
             verified_challenges.append(ch)
 
-    return GenerateCodingChallengesResponse(challenges=verified_challenges)
+    reqs = get_llm_request_count()
+    response.headers["X-LLM-Requests-Made"] = str(reqs)
+    return GenerateCodingChallengesResponse(challenges=verified_challenges, llmRequestsMade=reqs)
 
 
 @app.post(
@@ -652,12 +682,13 @@ def generate_coding_challenges(payload: GenerateCodingChallengesRequest):
     response_model=GenerateReportResponse,
     dependencies=[Depends(verify_ai_secret)],
 )
-def generate_report(payload: GenerateReportRequest):
+def generate_report(payload: GenerateReportRequest, response: Response):
     """
     Generates an executive assessment evaluation report based strictly on performance aggregates.
     Zero question text, options, or test details are passed to this endpoint.
     Ensures every skill referenced in strengths/improvements is in the provided skills list.
     """
+    reset_llm_request_count()
     valid_skill_names = {s.skillName for s in payload.skills}
     
     # Deterministic fallback builder if LLM fails or is unavailable
@@ -761,7 +792,14 @@ def generate_report(payload: GenerateReportRequest):
             
         res.strengths = filtered_strengths
         res.improvements = filtered_improvements
+        reqs = get_llm_request_count()
+        res.llmRequestsMade = reqs
+        response.headers["X-LLM-Requests-Made"] = str(reqs)
         return res
     except Exception as e:
         logger.error(f"Report generation error: {e}")
-        return build_deterministic_report()
+        reqs = get_llm_request_count()
+        response.headers["X-LLM-Requests-Made"] = str(reqs)
+        fallback = build_deterministic_report()
+        fallback.llmRequestsMade = reqs
+        return fallback

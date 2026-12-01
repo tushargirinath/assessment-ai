@@ -3,15 +3,28 @@ import re
 import json
 import logging
 import time
+from contextvars import ContextVar
 from typing import Type, TypeVar, Optional, List, Any
 from pydantic import BaseModel, ValidationError
 from openai import OpenAI, APIStatusError, APITimeoutError, RateLimitError
 
-from quota import quota_manager, DailyQuotaExceededError, RateLimitExceededError
-
 logger = logging.getLogger("ai_service.llm")
 
 T = TypeVar("T", bound=BaseModel)
+
+_llm_requests_made: ContextVar[int] = ContextVar("llm_requests_made", default=0)
+
+
+def reset_llm_request_count() -> None:
+    _llm_requests_made.set(0)
+
+
+def get_llm_request_count() -> int:
+    return _llm_requests_made.get()
+
+
+def _increment_llm_request_count() -> None:
+    _llm_requests_made.set(_llm_requests_made.get() + 1)
 
 
 def get_llm_config() -> tuple[str, str, str, List[str]]:
@@ -97,22 +110,19 @@ def generate_structured(
     client: Optional[OpenAI] = None,
 ) -> T:
     """
-    Robust structured output generation for free-tier LLM models.
+    Robust structured output generation for free-tier LLM models (stateless).
 
     Guarantees:
-    - Pre-flight budget & rate limit verification via quota_manager.
     - Automatic fallback through LLM_FALLBACK_MODELS chain if primary model is rate limited or fails.
     - Noise and markdown repair pipeline.
     - Pydantic double-validation feeding specific errors back to the model.
+    - Tracks exact number of LLM requests made (including retries/fallbacks) via contextvar.
     - Zero leaks of provider API keys or raw prompts.
     """
     if os.getenv("TESTING") == "1" and client is None:
         raise RuntimeError(
             "Guard activated: Attempted real network call to LLM provider during test execution without a mock client!"
         )
-
-    # 1. Enforce persistent quota budget and rate limit
-    quota_manager.check_and_consume_quota()
 
     api_key, primary_model, base_url, fallback_models = get_llm_config()
     model_chain = [primary_model] + [m for m in fallback_models if m != primary_model]
@@ -150,6 +160,7 @@ def generate_structured(
 
         for attempt in range(1, max_retries_per_model + 1):
             try:
+                _increment_llm_request_count()
                 try:
                     response = client.chat.completions.create(
                         model=current_model,
@@ -157,10 +168,11 @@ def generate_structured(
                         response_format={"type": "json_object"},
                         temperature=0.1,
                     )
-                except (RateLimitError, DailyQuotaExceededError, RateLimitExceededError):
+                except RateLimitError:
                     raise
                 except Exception:
                     # Model might not support response_format={"type": "json_object"}
+                    _increment_llm_request_count()
                     response = client.chat.completions.create(
                         model=current_model,
                         messages=messages,

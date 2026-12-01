@@ -1,7 +1,10 @@
 import { z } from "zod";
-
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
-const AI_SERVICE_SECRET = process.env.AI_SERVICE_SECRET || "dev-ai-secret-assessment-ai-2026";
+import {
+  checkDailyAiQuota,
+  DailyAiQuotaExceededError,
+  getDailyAiQuotaStatus,
+  incrementDailyAiQuota,
+} from "@/lib/ai-quota";
 
 export class AiServiceError extends Error {
   statusCode: number;
@@ -10,6 +13,28 @@ export class AiServiceError extends Error {
     this.name = "AiServiceError";
     this.statusCode = statusCode;
   }
+}
+
+export function getAiServiceUrl(): string {
+  const url = process.env.AI_SERVICE_URL?.trim().replace(/\/+$/, "");
+  if (!url) {
+    throw new AiServiceError("AI_SERVICE_URL is not configured", 500);
+  }
+  if (process.env.NODE_ENV === "production" && !url.startsWith("https://")) {
+    throw new AiServiceError("AI_SERVICE_URL must use HTTPS in production", 500);
+  }
+  return url;
+}
+
+function getAiServiceSecret(): string {
+  const secret = process.env.AI_SERVICE_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new AiServiceError("AI_SERVICE_SECRET is not configured", 500);
+    }
+    return "dev-ai-secret-assessment-ai-2026";
+  }
+  return secret;
 }
 
 export function mapSafeAiErrorMessage(statusOrError: number | unknown, rawDetail?: string): string {
@@ -55,10 +80,12 @@ export function mapSafeAiErrorMessage(statusOrError: number | unknown, rawDetail
 const GenerateJdResponseSchema = z.object({
   title: z.string().min(2),
   content: z.string().min(50),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
 const ExtractSkillsResponseSchema = z.object({
   skillIds: z.array(z.string()),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
 export const GeneratedOptionSchema = z.object({
@@ -75,6 +102,7 @@ export const GeneratedQuestionSchema = z.object({
 
 export const GenerateQuestionsResponseSchema = z.object({
   questions: z.array(GeneratedQuestionSchema),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
 export type GeneratedQuestion = z.infer<typeof GeneratedQuestionSchema>;
@@ -103,6 +131,7 @@ export type GeneratedCodingChallenge = z.infer<typeof GeneratedCodingChallengeSc
 
 export const GenerateCodingChallengesResponseSchema = z.object({
   challenges: z.array(GeneratedCodingChallengeSchema),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
 export const ExecuteCodingResultItemSchema = z.object({
@@ -141,6 +170,7 @@ export const GenerateReportResponseSchema = z.object({
   strengths: z.array(StrengthItemSchema),
   improvements: z.array(ImprovementItemSchema),
   nextSteps: z.array(z.string()),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
 export type GenerateReportResponse = z.infer<typeof GenerateReportResponseSchema>;
@@ -151,260 +181,154 @@ export interface CandidateSkillInput {
   normalizedName: string;
 }
 
+const DEFAULT_AI_TIMEOUT_MS = 90_000; // 90s to accommodate free Render cold starts
+
+async function postAiService<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T, z.ZodTypeDef, any>,
+  options: { timeoutMs?: number; usesLlmQuota?: boolean } = {}
+): Promise<T> {
+  const { timeoutMs = DEFAULT_AI_TIMEOUT_MS, usesLlmQuota = true } = options;
+
+  if (usesLlmQuota) {
+    try {
+      await checkDailyAiQuota();
+    } catch (err) {
+      if (err instanceof DailyAiQuotaExceededError) {
+        throw new AiServiceError(err.message, 402);
+      }
+      throw err;
+    }
+  }
+
+  const baseUrl = getAiServiceUrl();
+  const secret = getAiServiceSecret();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-AI-Secret": secret,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      let errorDetail = `AI Service responded with status ${res.status}`;
+      try {
+        const errData = await res.json();
+        if (errData.detail) errorDetail = errData.detail;
+      } catch {
+        // ignore parsing error
+      }
+      throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
+    }
+
+    const json = await res.json();
+    const parsed = schema.parse(json);
+
+    if (usesLlmQuota) {
+      const headerReqs = Number(res.headers.get("X-LLM-Requests-Made") || 0);
+      const bodyReqs =
+        parsed && typeof parsed === "object" && "llmRequestsMade" in parsed
+          ? Number((parsed as any).llmRequestsMade || 0)
+          : 0;
+      const requestsMade = Math.max(headerReqs, bodyReqs);
+      if (requestsMade > 0) {
+        await incrementDailyAiQuota(requestsMade).catch(() => {
+          // Do not fail the user request if quota telemetry write fails
+        });
+      }
+    }
+
+    return parsed;
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new AiServiceError(
+        "Preparing the question generator, this can take up to a minute. Please try again.",
+        504
+      );
+    }
+    if (err instanceof AiServiceError) {
+      throw err;
+    }
+    throw new AiServiceError(mapSafeAiErrorMessage(err), 500);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /**
  * Server-only client for the FastAPI AI microservice.
- * Enforces X-AI-Secret header, timeouts, typed error handling, and Zod response validation.
+ * Enforces X-AI-Secret header, HTTPS in production, timeouts, DB quota tracking, and Zod validation.
  */
 export const aiClient = {
-  /**
-   * Generates a Job Description via FastAPI /v1/jd/generate.
-   */
   async generateJd(params: {
     jobTitle: string;
     area: string;
     experienceLevel: string;
   }): Promise<{ title: string; content: string }> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 35000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/jd/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return GenerateJdResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service request timed out after 35 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(`Failed to communicate with AI Service: ${err?.message || "Unknown error"}`, 500);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/jd/generate", params, GenerateJdResponseSchema, {
+      timeoutMs: 90_000,
+      usesLlmQuota: true,
+    });
   },
 
-  /**
-   * Extracts skills from JD text via FastAPI /v1/skills/extract.
-   */
   async extractSkills(params: {
     jdText: string;
     candidateSkills: CandidateSkillInput[];
   }): Promise<{ skillIds: string[] }> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 35000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/skills/extract`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return ExtractSkillsResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service request timed out after 35 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(`Failed to communicate with AI Service: ${err?.message || "Unknown error"}`, 500);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/skills/extract", params, ExtractSkillsResponseSchema, {
+      timeoutMs: 60_000,
+      usesLlmQuota: true,
+    });
   },
 
-  /**
-   * Generates MCQ assessment questions via FastAPI /v1/questions/generate.
-   */
   async generateQuestions(params: {
     count: number;
     difficulty: string;
     experienceLevel?: string | null;
     jobTitle?: string | null;
-    skills: { id: string; name: string }[];
+    skills: Array<{ id: string; name: string }>;
     existingQuestionTexts?: string[];
   }): Promise<{ questions: GeneratedQuestion[] }> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/questions/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return GenerateQuestionsResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service request timed out after 45 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(`Failed to communicate with AI Service: ${err?.message || "Unknown error"}`, 500);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/questions/generate", params, GenerateQuestionsResponseSchema, {
+      timeoutMs: 90_000,
+      usesLlmQuota: true,
+    });
   },
 
-  /**
-   * Executes code against test cases via FastAPI /v1/coding/execute.
-   */
   async executeCoding(params: {
-    language: string;
+    language: "python" | "javascript";
     code: string;
     functionName: string;
-    tests: { name?: string | null; input: any; expectedOutput: any }[];
+    tests: Array<{ name?: string; input: any; expectedOutput: any }>;
   }): Promise<ExecuteCodingResponse> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/coding/execute`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return ExecuteCodingResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service execution timed out after 25 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(`Failed to communicate with AI Service: ${err?.message || "Unknown error"}`, 500);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/coding/execute", params, ExecuteCodingResponseSchema, {
+      timeoutMs: 25_000,
+      usesLlmQuota: false,
+    });
   },
 
-  /**
-   * Generates coding challenges via FastAPI /v1/coding/generate.
-   */
   async generateCodingChallenges(params: {
     count: number;
     difficulty: string;
     experienceLevel?: string | null;
     jobTitle?: string | null;
-    skills: { id: string; name: string }[];
+    skills: Array<{ id: string; name: string }>;
     existingTitles?: string[];
   }): Promise<{ challenges: GeneratedCodingChallenge[] }> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/coding/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return GenerateCodingChallengesResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service request timed out after 45 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(`Failed to communicate with AI Service: ${err?.message || "Unknown error"}`, 500);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/coding/generate", params, GenerateCodingChallengesResponseSchema, {
+      timeoutMs: 90_000,
+      usesLlmQuota: true,
+    });
   },
 
-  /**
-   * Generates executive candidate report based strictly on aggregates via FastAPI /v1/report/generate.
-   */
   async generateReport(params: {
     jobTitle?: string | null;
     area?: string | null;
@@ -422,76 +346,15 @@ export const aiClient = {
       percentage: number;
     }>;
   }): Promise<GenerateReportResponse> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 35000);
-
-    try {
-      const res = await fetch(`${AI_SERVICE_URL}/v1/report/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-AI-Secret": AI_SERVICE_SECRET,
-        },
-        body: JSON.stringify(params),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let errorDetail = `AI Service responded with status ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData.detail) errorDetail = errData.detail;
-        } catch {
-          // ignore parsing error
-        }
-        throw new AiServiceError(mapSafeAiErrorMessage(res.status, errorDetail), res.status);
-      }
-
-      const json = await res.json();
-      return GenerateReportResponseSchema.parse(json);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
-        throw new AiServiceError("AI Service request timed out after 20 seconds", 504);
-      }
-      if (err instanceof AiServiceError) {
-        throw err;
-      }
-      throw new AiServiceError(
-        `Failed to communicate with AI Service: ${err?.message || "Unknown error"}`,
-        500
-      );
-    } finally {
-      clearTimeout(timeout);
-    }
+    return postAiService("/v1/report/generate", params, GenerateReportResponseSchema, {
+      timeoutMs: 60_000,
+      usesLlmQuota: true,
+    });
   },
 
-  /**
-   * Fetches safe diagnostic quota status without exposing secrets or API keys.
-   */
-  async getQuotaStatus(): Promise<{
-    freeTierMode: boolean;
-    requestsToday: number;
-    dailyLimit: number;
-    requestsThisMinute: number;
-    minuteLimit: number;
-    resetAt: string;
-    activeModel?: string;
-  }> {
+  async getQuotaStatus() {
     try {
-      const res = await fetch(`${AI_SERVICE_URL}/health/ai`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        return {
-          freeTierMode: true,
-          requestsToday: 0,
-          dailyLimit: 40,
-          requestsThisMinute: 0,
-          minuteLimit: 15,
-          resetAt: "00:00 UTC (5:30 AM IST)",
-        };
-      }
-      return await res.json();
+      return await getDailyAiQuotaStatus();
     } catch {
       return {
         freeTierMode: true,
@@ -501,6 +364,20 @@ export const aiClient = {
         minuteLimit: 15,
         resetAt: "00:00 UTC (5:30 AM IST)",
       };
+    }
+  },
+
+  async warmUp(): Promise<{ ok: boolean }> {
+    try {
+      const baseUrl = getAiServiceUrl();
+      const res = await fetch(`${baseUrl}/health`, {
+        method: "GET",
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      return { ok: res.ok };
+    } catch {
+      return { ok: false };
     }
   },
 };

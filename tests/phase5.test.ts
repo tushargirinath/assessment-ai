@@ -6,11 +6,49 @@ import {
   CodingQuestionTakeDTO,
   CodingSubmitResponseDTO,
 } from "@/lib/dto/question.dto";
-import { checkUserCodingExecutionRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
+
+const mockRateRows: Array<{ id: string; userId: string; kind: string; createdAt: Date }> = [];
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: async (fn: (tx: any) => Promise<any>) => {
+      const tx = {
+        userRateLimit: {
+          deleteMany: async ({ where }: any) => {
+            const lt = where?.createdAt?.lt as Date | undefined;
+            if (lt) {
+              for (let i = mockRateRows.length - 1; i >= 0; i--) {
+                if (mockRateRows[i].createdAt < lt) mockRateRows.splice(i, 1);
+              }
+            }
+            return { count: 0 };
+          },
+          findMany: async ({ where }: any) => {
+            return mockRateRows
+              .filter(
+                (r) =>
+                  r.userId === where.userId &&
+                  r.kind === where.kind &&
+                  r.createdAt >= where.createdAt.gte
+              )
+              .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          },
+          create: async ({ data }: any) => {
+            mockRateRows.push(data);
+            return data;
+          },
+        },
+      };
+      return fn(tx);
+    },
+  },
+}));
+
+import { checkUserCodingExecutionRateLimit } from "@/lib/rate-limit";
 
 describe("Phase 5 - Coding Assessment Engine, Zero-Leak DTOs & Sandbox Guards", () => {
   beforeEach(() => {
-    resetRateLimitStore();
+    mockRateRows.length = 0;
   });
 
   describe("Zero-Leak Whitelist DTO Guarantees (Amendment 6 & Requirement 5)", () => {
@@ -126,16 +164,16 @@ describe("Phase 5 - Coding Assessment Engine, Zero-Leak DTOs & Sandbox Guards", 
   });
 
   describe("Coding Execution Rate Limiter (Amendment 4)", () => {
-    it("allows up to 30 code executions per 10 minutes and rejects beyond", () => {
+    it("allows up to 30 code executions per 10 minutes and rejects beyond", async () => {
       const testUser = "user-coding-limit-test";
 
       for (let i = 0; i < 30; i++) {
-        const check = checkUserCodingExecutionRateLimit(testUser);
+        const check = await checkUserCodingExecutionRateLimit(testUser);
         expect(check.allowed).toBe(true);
       }
 
       // 31st call must be blocked
-      const blockedCheck = checkUserCodingExecutionRateLimit(testUser);
+      const blockedCheck = await checkUserCodingExecutionRateLimit(testUser);
       expect(blockedCheck.allowed).toBe(false);
       expect(blockedCheck.remaining).toBe(0);
       expect(blockedCheck.resetTimeMs).toBeGreaterThan(Date.now());

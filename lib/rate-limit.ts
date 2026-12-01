@@ -1,14 +1,11 @@
+import { prisma } from "@/lib/db";
+import { generateId } from "@/lib/id";
+
 /**
- * Simple in-memory sliding window rate limiter per user.
- * Limit: 10 AI generation/extraction calls per user per hour.
- * Privacy rule: Never logs prompts or JD text.
+ * Database-backed sliding window rate limiter per user (serverless-safe).
+ * Opportunistically prunes events older than 24 hours on write.
+ * Privacy rule: Never logs prompts, answers, or user text.
  */
-
-interface RateLimitRecord {
-  timestamps: number[];
-}
-
-const userCallHistory = new Map<string, RateLimitRecord>();
 
 export function getMaxCallsPerHour(): number {
   const envVal = process.env.AI_RATE_LIMIT_PER_HOUR;
@@ -16,85 +13,103 @@ export function getMaxCallsPerHour(): number {
     const parsed = parseInt(envVal, 10);
     if (!isNaN(parsed) && parsed > 0) return parsed;
   }
-  return 30; // default 30
+  return 30;
 }
 
 const WINDOW_DURATION_MS = 60 * 60 * 1000; // 1 hour
+const CODING_WINDOW_DURATION_MS = 10 * 60 * 1000; // 10 minutes
+const WARMUP_WINDOW_DURATION_MS = 60 * 1000; // 1 minute
+const PRUNE_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-export function checkUserAiRateLimit(userId: string): {
+async function checkAndRecordRateLimit(
+  userId: string,
+  kind: string,
+  windowMs: number,
+  maxCalls: number
+): Promise<{
   allowed: boolean;
   remaining: number;
   resetTimeMs?: number;
-} {
-  const maxCalls = getMaxCallsPerHour();
-  const now = Date.now();
-  const record = userCallHistory.get(userId) || { timestamps: [] };
+}> {
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - windowMs);
+  const pruneBefore = new Date(now.getTime() - PRUNE_AGE_MS);
 
-  // Filter timestamps within the current sliding window
-  const activeTimestamps = record.timestamps.filter(
-    (ts) => now - ts < WINDOW_DURATION_MS
-  );
+  return prisma.$transaction(async (tx) => {
+    // Opportunistically prune events older than 24 hours
+    await tx.userRateLimit.deleteMany({
+      where: {
+        createdAt: { lt: pruneBefore },
+      },
+    });
 
-  if (activeTimestamps.length >= maxCalls) {
-    const oldestTimestamp = activeTimestamps[0];
-    const resetTimeMs = oldestTimestamp + WINDOW_DURATION_MS;
+    const active = await tx.userRateLimit.findMany({
+      where: {
+        userId,
+        kind,
+        createdAt: { gte: windowStart },
+      },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    });
+
+    if (active.length >= maxCalls) {
+      const oldestTimestamp = active[0].createdAt.getTime();
+      return {
+        allowed: false,
+        remaining: 0,
+        resetTimeMs: oldestTimestamp + windowMs,
+      };
+    }
+
+    await tx.userRateLimit.create({
+      data: {
+        id: generateId("rl"),
+        userId,
+        kind,
+        createdAt: now,
+      },
+    });
+
     return {
-      allowed: false,
-      remaining: 0,
-      resetTimeMs,
+      allowed: true,
+      remaining: Math.max(0, maxCalls - (active.length + 1)),
     };
-  }
-
-  // Record this call
-  activeTimestamps.push(now);
-  userCallHistory.set(userId, { timestamps: activeTimestamps });
-
-  return {
-    allowed: true,
-    remaining: maxCalls - activeTimestamps.length,
-  };
+  });
 }
 
-const codingExecutionHistory = new Map<string, RateLimitRecord>();
-const CODING_WINDOW_DURATION_MS = 10 * 60 * 1000; // 10 minutes
-
-export function checkUserCodingExecutionRateLimit(userId: string): {
+export async function checkUserAiRateLimit(userId: string): Promise<{
   allowed: boolean;
   remaining: number;
   resetTimeMs?: number;
-} {
+}> {
+  return checkAndRecordRateLimit(
+    userId,
+    "ai",
+    WINDOW_DURATION_MS,
+    getMaxCallsPerHour()
+  );
+}
+
+export async function checkUserCodingExecutionRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
   const envVal = process.env.CODING_RATE_LIMIT_PER_10_MIN;
   const maxExecutions = envVal ? parseInt(envVal, 10) || 30 : 30;
-  const now = Date.now();
-  const record = codingExecutionHistory.get(userId) || { timestamps: [] };
-
-  const activeTimestamps = record.timestamps.filter(
-    (ts) => now - ts < CODING_WINDOW_DURATION_MS
+  return checkAndRecordRateLimit(
+    userId,
+    "coding",
+    CODING_WINDOW_DURATION_MS,
+    maxExecutions
   );
-
-  if (activeTimestamps.length >= maxExecutions) {
-    const oldestTimestamp = activeTimestamps[0];
-    const resetTimeMs = oldestTimestamp + CODING_WINDOW_DURATION_MS;
-    return {
-      allowed: false,
-      remaining: 0,
-      resetTimeMs,
-    };
-  }
-
-  activeTimestamps.push(now);
-  codingExecutionHistory.set(userId, { timestamps: activeTimestamps });
-
-  return {
-    allowed: true,
-    remaining: maxExecutions - activeTimestamps.length,
-  };
 }
 
-/**
- * Resets history (used for unit testing).
- */
-export function resetRateLimitStore(): void {
-  userCallHistory.clear();
-  codingExecutionHistory.clear();
+export async function checkUserWarmupRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  return checkAndRecordRateLimit(userId, "warmup", WARMUP_WINDOW_DURATION_MS, 6);
 }

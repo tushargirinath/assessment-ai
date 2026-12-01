@@ -104,15 +104,28 @@ export function GenerateClient({ assessment }: GenerateClientProps) {
       }, 700);
     }
 
-    // 3. Dispatch parallel generation request
+    // 3. Dispatch generation request (with cold-start notice if Render takes > 8s)
+    const slowTimer =
+      aiNeeded > 0
+        ? setTimeout(() => {
+            setStatusText("Preparing the question generator, this can take up to a minute...");
+          }, 8000)
+        : null;
+
     try {
       const res = await fetch(`/api/assessments/${assessment.id}/generate`, {
         method: "POST",
       });
+      if (slowTimer) clearTimeout(slowTimer);
 
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          throw new Error(
+            "Preparing the question generator, this can take up to a minute. Please try again."
+          );
+        }
         throw new Error(data.error || "Failed to generate assessment questions");
       }
 

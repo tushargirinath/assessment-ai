@@ -1,28 +1,28 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { getAiServiceUrl } from "@/lib/ai-client";
 
 export async function GET() {
-  const aiServiceUrl = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
+    const aiServiceUrl = getAiServiceUrl();
     const res = await fetch(`${aiServiceUrl}/health/runner`, {
       method: "GET",
       headers: { "Content-Type": "application/json" },
-      // Short timeout to avoid blocking
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!res.ok) {
-      return NextResponse.json(
-        { ready: false, reason: "Code runner service unavailable" },
-        { status: 503 }
-      );
+      return NextResponse.json({ ready: false });
     }
 
     const data = await res.json();
-    return NextResponse.json(data);
+    return NextResponse.json({ ready: Boolean(data?.ready) });
   } catch {
-    return NextResponse.json(
-      { ready: false, reason: "Code runner service offline" },
-      { status: 503 }
-    );
+    return NextResponse.json({ ready: false });
   }
 }
