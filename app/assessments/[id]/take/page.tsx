@@ -11,6 +11,8 @@ import {
 import { TakeClient } from "./take-client";
 import { CodingTakeClient } from "./coding-take-client";
 
+export const dynamic = "force-dynamic";
+
 export default async function TakeAssessmentPage({
   params,
 }: {

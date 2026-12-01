@@ -330,7 +330,7 @@ export function AssessmentListClient({
                     {(() => {
                       if (a.status === "COMPLETED") {
                         return (
-                          <Link href={`/assessments/${a.id}/result`} prefetch={true} className="w-full sm:w-auto">
+                          <Link href={`/assessments/${a.id}/result`} prefetch={false} className="w-full sm:w-auto">
                             <Button
                               variant="secondary"
                               size="sm"
@@ -344,7 +344,7 @@ export function AssessmentListClient({
                       }
                       if (a.status === "IN_PROGRESS") {
                         return (
-                          <Link href={`/assessments/${a.id}/take`} prefetch={true} className="w-full sm:w-auto">
+                          <Link href={`/assessments/${a.id}/take`} prefetch={false} className="w-full sm:w-auto">
                             <Button
                               size="sm"
                               className="h-10 px-4 rounded-lg text-xs font-medium w-full sm:w-auto gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
@@ -357,7 +357,7 @@ export function AssessmentListClient({
                       }
                       if (a.status === "PREVIEW") {
                         return (
-                          <Link href={`/assessments/${a.id}/preview`} prefetch={true} className="w-full sm:w-auto">
+                          <Link href={`/assessments/${a.id}/preview`} prefetch={false} className="w-full sm:w-auto">
                             <Button
                               size="sm"
                               className="h-10 px-4 rounded-lg text-xs font-medium w-full sm:w-auto gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
@@ -370,7 +370,7 @@ export function AssessmentListClient({
                       }
                       if (a.status === "GENERATED") {
                         return (
-                          <Link href={`/assessments/${a.id}/take`} prefetch={true} className="w-full sm:w-auto">
+                          <Link href={`/assessments/${a.id}/take`} prefetch={false} className="w-full sm:w-auto">
                             <Button
                               size="sm"
                               className="h-10 px-4 rounded-lg text-xs font-medium w-full sm:w-auto gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
@@ -399,7 +399,7 @@ export function AssessmentListClient({
                           ? `/assessments/${a.id}/generate`
                           : `/assessments/${a.id}/jd`;
                       return (
-                        <Link href={targetUrl} prefetch={true} className="w-full sm:w-auto">
+                        <Link href={targetUrl} prefetch={false} className="w-full sm:w-auto">
                           <Button
                             variant="secondary"
                             size="sm"

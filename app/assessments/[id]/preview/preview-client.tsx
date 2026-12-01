@@ -32,10 +32,6 @@ export function PreviewClient({ assessment, initialQuestions }: PreviewClientPro
   const [skillFilter, setSkillFilter] = useState<string>("ALL");
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
 
-  useEffect(() => {
-    router.prefetch(`/assessments/${assessment.id}/take`);
-  }, [assessment.id, router]);
-
   // Derive unique skills from questions
   const availableSkills = useMemo(() => {
     const set = new Set<string>();
@@ -97,7 +93,7 @@ export function PreviewClient({ assessment, initialQuestions }: PreviewClientPro
         throw new Error(data.error || "Failed to start assessment");
       }
 
-      router.push(`/assessments/${assessment.id}/take`);
+      window.location.assign(`/assessments/${assessment.id}/take`);
     } catch (err: any) {
       setError(err.message || "Failed to start assessment");
       setStarting(false);

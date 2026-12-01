@@ -5,6 +5,8 @@ import { TopBar } from "@/components/layout/top-bar";
 import { buildQuestionPreviewDTO } from "@/lib/dto/question.dto";
 import { PreviewClient } from "./preview-client";
 
+export const dynamic = "force-dynamic";
+
 export default async function AssessmentPreviewPage({
   params,
 }: {
