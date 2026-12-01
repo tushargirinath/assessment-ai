@@ -12,7 +12,13 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: CODE_RUNNER_MODE
-        value: disabled
+        value: judge0
+      - key: JUDGE0_API_URL
+        value: https://judge0-ce.p.rapidapi.com
+      - key: JUDGE0_API_HOST
+        value: judge0-ce.p.rapidapi.com
+      - key: JUDGE0_API_KEY
+        sync: false
       - key: LLM_BASE_URL
         value: https://openrouter.ai/api/v1
       - key: LLM_API_KEY

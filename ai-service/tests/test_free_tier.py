@@ -124,6 +124,42 @@ class TestStatelessAIService(unittest.TestCase):
                 execute_code("python", "def f(x): return x", "f", [{"input": [1], "expectedOutput": 1}])
             self.assertIn("production", str(ctx.exception).lower())
 
+    def test_judge0_runner_mode_health_and_execution(self):
+        """CODE_RUNNER_MODE=judge0 reports ready=True with key and parses base64 marker output."""
+        import base64
+        with patch.dict(os.environ, {"CODE_RUNNER_MODE": "judge0", "JUDGE0_API_KEY": "test-rapidapi-key"}):
+            health = get_runner_health()
+            self.assertTrue(health["ready"])
+            self.assertEqual(health["mode"], "judge0")
+
+            def fake_post(url, params=None, json=None, headers=None, timeout=None):
+                import re
+                source = base64.b64decode(json["source_code"]).decode("utf-8")
+                m = re.search(r"__START_RESULT_([a-f0-9]+)__", source)
+                marker = m.group(1)
+                out = f"\n__START_RESULT_{marker}__\n[{{\"name\": \"t1\", \"passed\": true, \"actual\": 2, \"expected\": 2, \"runtimeMs\": 1.2}}]\n__END_RESULT_{marker}__\n"
+                mock_resp = MagicMock()
+                mock_resp.status_code = 200
+                mock_resp.json.return_value = {
+                    "stdout": base64.b64encode(out.encode("utf-8")).decode("ascii"),
+                    "stderr": None,
+                    "compile_output": None,
+                    "message": None,
+                    "status": {"id": 3, "description": "Accepted"},
+                }
+                return mock_resp
+
+            with patch("runner.httpx.post", side_effect=fake_post):
+                res = execute_code(
+                    "python",
+                    "def add_one(x): return x + 1",
+                    "add_one",
+                    [{"name": "t1", "input": [1], "expectedOutput": 2}],
+                )
+            self.assertEqual(len(res.results), 1)
+            self.assertTrue(res.results[0].passed)
+            self.assertIsNone(res.runnerError)
+
 
 if __name__ == "__main__":
     unittest.main()

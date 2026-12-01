@@ -43,6 +43,11 @@ async def lifespan(app: FastAPI):
             )
         if runner_mode == "disabled":
             logger.info("Code runner is disabled (CODE_RUNNER_MODE=disabled).")
+        elif runner_mode == "judge0":
+            if not os.getenv("JUDGE0_API_KEY", "").strip():
+                logger.warning("Startup notice: CODE_RUNNER_MODE=judge0 but JUDGE0_API_KEY is missing.")
+            else:
+                logger.info("Code runner configured in Judge0 remote sandbox mode.")
         elif runner_mode == "docker":
             if not is_docker_reachable():
                 logger.warning("Startup notice: Docker is not currently reachable on the host.")
@@ -489,6 +494,11 @@ def execute_coding_endpoint(payload: ExecuteCodingRequest):
     """
     runner_mode = get_runner_mode()
     if runner_mode == "disabled":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="runner unavailable",
+        )
+    if runner_mode == "judge0" and not os.getenv("JUDGE0_API_KEY", "").strip():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="runner unavailable",

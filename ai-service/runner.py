@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import math
@@ -7,6 +8,7 @@ import subprocess
 import time
 import uuid
 from typing import Any, Dict, List, Optional
+import httpx
 from pydantic import BaseModel
 
 logger = logging.getLogger("ai_service.runner")
@@ -138,6 +140,21 @@ def get_runner_health() -> Dict[str, Any]:
             "mode": "disabled",
             "reason": "runner unavailable",
             "images": {"python": False, "javascript": False},
+        }
+    if mode == "judge0":
+        has_key = bool(os.getenv("JUDGE0_API_KEY", "").strip())
+        if not has_key:
+            return {
+                "ready": False,
+                "mode": "judge0",
+                "reason": "JUDGE0_API_KEY is not configured",
+                "images": {"python": False, "javascript": False},
+            }
+        return {
+            "ready": True,
+            "mode": "judge0",
+            "reason": None,
+            "images": {"python": True, "javascript": True},
         }
     if mode == "local-dev":
         if get_environment() == "production":
@@ -486,6 +503,112 @@ def execute_in_docker(
         )
 
 
+def _b64_encode(text: str) -> str:
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def _b64_decode(val: Optional[str]) -> str:
+    if not val:
+        return ""
+    try:
+        return base64.b64decode(val).decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+
+
+def execute_in_judge0(
+    harness_code: str,
+    language: str,
+    marker: str,
+    total_timeout: float,
+) -> ExecutionResult:
+    """
+    Executes the self-contained test harness on Judge0 CE (RapidAPI or self-hosted).
+    """
+    api_key = os.getenv("JUDGE0_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("runner unavailable")
+
+    base_url = os.getenv("JUDGE0_API_URL", "https://judge0-ce.p.rapidapi.com").strip().rstrip("/")
+    api_host = os.getenv("JUDGE0_API_HOST", "judge0-ce.p.rapidapi.com").strip()
+
+    py_lang_id = int(os.getenv("JUDGE0_PYTHON_LANGUAGE_ID", "71"))
+    js_lang_id = int(os.getenv("JUDGE0_NODE_LANGUAGE_ID", "63"))
+    language_id = py_lang_id if language == "python" else js_lang_id
+
+    payload = {
+        "language_id": language_id,
+        "source_code": _b64_encode(harness_code),
+        "cpu_time_limit": min(max(total_timeout, 5.0), 15.0),
+        "wall_time_limit": min(max(total_timeout + 3.0, 8.0), 20.0),
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "X-RapidAPI-Key": api_key,
+        "X-RapidAPI-Host": api_host,
+    }
+
+    t0 = time.perf_counter()
+    try:
+        res = httpx.post(
+            f"{base_url}/submissions",
+            params={"base64_encoded": "true", "wait": "true"},
+            json=payload,
+            headers=headers,
+            timeout=total_timeout + 10.0,
+        )
+        total_time_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        if res.status_code >= 400:
+            return ExecutionResult(
+                results=[],
+                overallRuntimeMs=total_time_ms,
+                runnerError=f"Remote runner error (HTTP {res.status_code})",
+            )
+
+        data = res.json()
+        stdout = _b64_decode(data.get("stdout"))
+        stderr = _b64_decode(data.get("stderr"))
+        compile_out = _b64_decode(data.get("compile_output"))
+        message = _b64_decode(data.get("message"))
+        status_id = (data.get("status") or {}).get("id")
+
+        if status_id == 5:
+            return ExecutionResult(
+                results=[],
+                overallRuntimeMs=total_time_ms,
+                timedOut=True,
+                runnerError="Execution timed out",
+            )
+
+        parsed = parse_marker_output(stdout, marker)
+        if parsed is not None:
+            results = [TestResultOutput(**item) for item in parsed]
+            return ExecutionResult(results=results, overallRuntimeMs=total_time_ms)
+
+        err = (stderr or compile_out or message or stdout or "Execution failed").strip()
+        return ExecutionResult(
+            results=[],
+            overallRuntimeMs=total_time_ms,
+            runnerError=err[:1000],
+        )
+    except httpx.TimeoutException:
+        total_time_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return ExecutionResult(
+            results=[],
+            overallRuntimeMs=total_time_ms,
+            timedOut=True,
+            runnerError="Execution timed out",
+        )
+    except Exception:
+        total_time_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return ExecutionResult(
+            results=[],
+            overallRuntimeMs=total_time_ms,
+            runnerError="Remote runner unavailable",
+        )
+
+
 def execute_code(
     language: str,
     code: str,
@@ -523,6 +646,8 @@ def execute_code(
 
     if runner_mode == "disabled":
         raise RuntimeError("runner unavailable")
+    elif runner_mode == "judge0":
+        return execute_in_judge0(harness_code, lang, marker, calculated_timeout)
     elif runner_mode == "docker":
         if not is_docker_reachable():
             raise RuntimeError("Docker not running")
@@ -541,4 +666,4 @@ def execute_code(
         logger.warning("LOUD WARNING: Running code runner in UNSANDBOXED local-dev mode.")
         return execute_in_subprocess(harness_code, lang, marker, calculated_timeout)
     else:
-        raise RuntimeError(f"Unknown CODE_RUNNER_MODE: '{runner_mode}'. Must be 'docker', 'local-dev', or 'disabled'.")
+        raise RuntimeError(f"Unknown CODE_RUNNER_MODE: '{runner_mode}'. Must be 'docker', 'local-dev', 'judge0', or 'disabled'.")
