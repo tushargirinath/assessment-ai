@@ -1,0 +1,370 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model AssessmentData {
+  id        BigInt    @id @default(autoincrement())
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("Assessment Data")
+}
+
+model AreaOfInterest {
+  id                       String       @id
+  categoryId               String       @map("category_id")
+  name                     String
+  slug                     String       @unique
+  assessmentClassification String       @map("assessment_classification")
+  description              String?
+  displayOrder             Int          @default(0) @map("display_order")
+  active                   Boolean      @default(true)
+  category                 Category     @relation(fields: [categoryId], references: [id], onUpdate: NoAction)
+  assessments              Assessment[]
+  jobTitles                JobTitle[]
+  questions                Question[]
+  skills                   Skill[]
+
+  @@index([categoryId], map: "idx_areas_category")
+  @@map("areas_of_interest")
+}
+
+model AssessmentQuestion {
+  id                 String          @id
+  assessmentId       String          @map("assessment_id")
+  sequence           Int
+  kind               String
+  source             String
+  libraryQuestionId  String?         @map("library_question_id")
+  codingQuestionId   String?         @map("coding_question_id")
+  skillId            String          @map("skill_id")
+  snapshot           Json
+  replacedQuestionId String?         @map("replaced_question_id")
+  markedForReview    Boolean         @default(false) @map("marked_for_review")
+  assessment         Assessment      @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  codingQuestion     CodingQuestion? @relation(fields: [codingQuestionId], references: [id], onUpdate: NoAction)
+  libraryQuestion    Question?       @relation(fields: [libraryQuestionId], references: [id], onUpdate: NoAction)
+  skill              Skill           @relation(fields: [skillId], references: [id], onUpdate: NoAction)
+  userAnswers        UserAnswer[]
+
+  @@unique([assessmentId, sequence])
+  @@index([assessmentId], map: "idx_aq_assessment")
+  @@index([codingQuestionId], map: "idx_aq_coding_q")
+  @@index([libraryQuestionId], map: "idx_aq_library_q")
+  @@index([skillId], map: "idx_aq_skill")
+  @@map("assessment_questions")
+}
+
+model AssessmentSkill {
+  id           String     @id
+  assessmentId String     @map("assessment_id")
+  skillId      String     @map("skill_id")
+  origin       String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([assessmentId, skillId, origin])
+  @@index([assessmentId], map: "idx_as_assessment")
+  @@index([skillId], map: "idx_as_skill")
+  @@index([assessmentId], map: "idx_assessment_skills_asmt")
+  @@index([assessmentId], map: "idx_assessment_skills_asmt_hot")
+  @@map("assessment_skills")
+}
+
+model Assessment {
+  id                  String               @id
+  userId              String               @map("user_id")
+  flow                String
+  mode                String
+  status              String               @default("CONFIGURING")
+  categoryId          String               @map("category_id")
+  areaOfInterestId    String               @map("area_of_interest_id")
+  jobTitleId          String?              @map("job_title_id")
+  jobDescriptionId    String?              @map("job_description_id")
+  jdSource            String?              @map("jd_source")
+  jdText              String?              @map("jd_text")
+  difficulty          String
+  experienceLevel     String?              @map("experience_level")
+  requestedCount      Int                  @map("requested_count")
+  previewEnabled      Boolean              @default(true) @map("preview_enabled")
+  score               Decimal?             @db.Decimal(5, 2)
+  total               Int?
+  percentage          Decimal?             @db.Decimal(5, 2)
+  skillScores         Json?                @map("skill_scores")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt           DateTime?            @map("started_at") @db.Timestamptz(6)
+  completedAt         DateTime?            @map("completed_at") @db.Timestamptz(6)
+  timeLimitSeconds    Int?                 @map("time_limit_seconds")
+  report              Json?
+  reportGeneratedAt   DateTime?            @map("report_generated_at") @db.Timestamptz(6)
+  assessmentQuestions AssessmentQuestion[]
+  assessmentSkills    AssessmentSkill[]
+  areaOfInterest      AreaOfInterest       @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+  category            Category             @relation(fields: [categoryId], references: [id], onUpdate: NoAction)
+  jobDescription      JobDescription?      @relation(fields: [jobDescriptionId], references: [id], onUpdate: NoAction)
+  jobTitle            JobTitle?            @relation(fields: [jobTitleId], references: [id], onUpdate: NoAction)
+  profile             Profile              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([status], map: "idx_assessments_status")
+  @@index([userId], map: "idx_assessments_user")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_assessments_user_created")
+  @@index([userId, status], map: "idx_assessments_user_status")
+  @@index([userId, status], map: "idx_assessments_user_status_hot")
+  @@map("assessments")
+}
+
+model Category {
+  id              String           @id
+  name            String
+  slug            String           @unique
+  description     String?
+  displayOrder    Int              @default(0) @map("display_order")
+  active          Boolean          @default(true)
+  areasOfInterest AreaOfInterest[]
+  assessments     Assessment[]
+
+  @@map("categories")
+}
+
+model CodingQuestionSkill {
+  id               String         @id
+  codingQuestionId String         @map("coding_question_id")
+  skillId          String         @map("skill_id")
+  codingQuestion   CodingQuestion @relation(fields: [codingQuestionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill            Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([codingQuestionId, skillId])
+  @@index([codingQuestionId], map: "idx_cqs_cq")
+  @@map("coding_question_skills")
+}
+
+model CodingQuestion {
+  id                   String                @id
+  title                String
+  problemStatement     String                @map("problem_statement")
+  difficulty           String
+  language             String
+  functionName         String                @map("function_name")
+  starterCode          String?               @map("starter_code")
+  constraints          String?
+  source               String                @default("LIBRARY")
+  active               Boolean               @default(true)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  assessmentQuestions  AssessmentQuestion[]
+  codingQuestionSkills CodingQuestionSkill[]
+  testCases            CodingTestCase[]
+
+  @@index([difficulty], map: "idx_cq_difficulty")
+  @@index([language], map: "idx_cq_language")
+  @@index([difficulty, language, active], map: "idx_coding_questions_diff_lang_active")
+  @@index([difficulty, language, active], map: "idx_coding_questions_diff_lang_active_hot")
+  @@map("coding_questions")
+}
+
+model CodingTestCase {
+  id               String         @id
+  codingQuestionId String         @map("coding_question_id")
+  name             String?
+  input            String
+  expectedOutput   String         @map("expected_output")
+  visibility       String
+  displayOrder     Int            @default(0) @map("display_order")
+  codingQuestion   CodingQuestion @relation(fields: [codingQuestionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([codingQuestionId], map: "idx_tc_cq")
+  @@index([codingQuestionId, visibility, displayOrder], map: "idx_coding_test_cases_q_vis_order")
+  @@index([codingQuestionId, visibility, displayOrder], map: "idx_coding_test_cases_q_vis_order_hot")
+  @@map("coding_test_cases")
+}
+
+model JdSkill {
+  id               String         @id
+  jobDescriptionId String         @map("job_description_id")
+  skillId          String         @map("skill_id")
+  jobDescription   JobDescription @relation(fields: [jobDescriptionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill            Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([jobDescriptionId, skillId])
+  @@index([jobDescriptionId], map: "idx_jd_skills_jd")
+  @@map("jd_skills")
+}
+
+model JobDescription {
+  id              String       @id
+  jobTitleId      String       @map("job_title_id")
+  title           String
+  content         String
+  source          String       @default("LIBRARY")
+  experienceLevel String?      @map("experience_level")
+  isDefault       Boolean      @default(false) @map("is_default")
+  active          Boolean      @default(true)
+  createdByUserId String?      @map("created_by_user_id")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  assessments     Assessment[]
+  jdSkills        JdSkill[]
+  jobTitle        JobTitle     @relation(fields: [jobTitleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([jobTitleId], map: "idx_jd_job")
+  @@map("job_descriptions")
+}
+
+model JobTitleSkill {
+  id         String   @id
+  jobTitleId String   @map("job_title_id")
+  skillId    String   @map("skill_id")
+  weight     Decimal  @default(1.0) @db.Decimal(4, 2)
+  isCore     Boolean  @default(false) @map("is_core")
+  jobTitle   JobTitle @relation(fields: [jobTitleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill      Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([jobTitleId, skillId])
+  @@index([jobTitleId], map: "idx_jts_job")
+  @@index([skillId], map: "idx_jts_skill")
+  @@map("job_title_skills")
+}
+
+model JobTitle {
+  id                 String           @id
+  areaOfInterestId   String           @map("area_of_interest_id")
+  name               String
+  slug               String           @unique
+  assessmentFlow     String           @map("assessment_flow")
+  description        String?
+  supportsCodingMode Boolean          @default(false) @map("supports_coding_mode")
+  active             Boolean          @default(true)
+  assessments        Assessment[]
+  jobDescriptions    JobDescription[]
+  jobTitleSkills     JobTitleSkill[]
+  areaOfInterest     AreaOfInterest   @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+  questions          Question[]
+
+  @@index([areaOfInterestId], map: "idx_job_titles_area")
+  @@index([assessmentFlow], map: "idx_job_titles_flow")
+  @@map("job_titles")
+}
+
+model Profile {
+  id                  String                @id
+  email               String
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  assessments         Assessment[]
+  userAnswers         UserAnswer[]
+  userQuestionHistory UserQuestionHistory[]
+
+  @@map("profiles")
+}
+
+model QuestionOption {
+  id           String   @id
+  questionId   String   @map("question_id")
+  optionKey    String   @map("option_key")
+  text         String
+  isCorrect    Boolean  @default(false) @map("is_correct")
+  displayOrder Int      @default(0) @map("display_order")
+  question     Question @relation(fields: [questionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([questionId], map: "idx_options_question")
+  @@map("question_options")
+}
+
+model QuestionSkill {
+  id         String   @id
+  questionId String   @map("question_id")
+  skillId    String   @map("skill_id")
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill      Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([questionId, skillId])
+  @@index([questionId], map: "idx_qs_question")
+  @@index([skillId], map: "idx_qs_skill")
+  @@map("question_skills")
+}
+
+model Question {
+  id                  String               @id
+  questionText        String               @map("question_text")
+  difficulty          String
+  source              String               @default("LIBRARY")
+  areaOfInterestId    String?              @map("area_of_interest_id")
+  jobTitleId          String?              @map("job_title_id")
+  explanation         String?
+  active              Boolean              @default(true)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  assessmentQuestions AssessmentQuestion[]
+  questionOptions     QuestionOption[]
+  questionSkills      QuestionSkill[]
+  areaOfInterest      AreaOfInterest?      @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+  jobTitle            JobTitle?            @relation(fields: [jobTitleId], references: [id], onUpdate: NoAction)
+
+  @@index([active], map: "idx_questions_active")
+  @@index([areaOfInterestId], map: "idx_questions_area")
+  @@index([difficulty], map: "idx_questions_difficulty")
+  @@index([areaOfInterestId, difficulty, active], map: "idx_questions_area_diff_active")
+  @@index([areaOfInterestId, difficulty, active], map: "idx_questions_area_diff_active_hot")
+  @@index([jobTitleId, difficulty, active], map: "idx_questions_job_diff_active")
+  @@index([jobTitleId, difficulty, active], map: "idx_questions_job_diff_active_hot")
+  @@map("questions")
+}
+
+model Skill {
+  id                   String                @id
+  name                 String
+  normalizedName       String                @unique @map("normalized_name")
+  slug                 String                @unique
+  groupName            String?               @map("group_name")
+  areaOfInterestId     String?               @map("area_of_interest_id")
+  description          String?
+  active               Boolean               @default(true)
+  assessmentQuestions  AssessmentQuestion[]
+  assessmentSkills     AssessmentSkill[]
+  codingQuestionSkills CodingQuestionSkill[]
+  jdSkills             JdSkill[]
+  jobTitleSkills       JobTitleSkill[]
+  questionSkills       QuestionSkill[]
+  areaOfInterest       AreaOfInterest?       @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+
+  @@index([normalizedName], map: "idx_skills_normalized")
+  @@map("skills")
+}
+
+model UserAnswer {
+  id                   String             @id
+  assessmentQuestionId String             @map("assessment_question_id")
+  userId               String             @map("user_id")
+  selectedOptionKey    String?            @map("selected_option_key")
+  submittedCode        String?            @map("submitted_code")
+  language             String?
+  isCorrect            Boolean            @map("is_correct")
+  score                Decimal            @default(0.0) @db.Decimal(5, 2)
+  passedTests          Int?               @map("passed_tests")
+  failedTests          Int?               @map("failed_tests")
+  result               Json?
+  submittedAt          DateTime           @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  assessmentQuestion   AssessmentQuestion @relation(fields: [assessmentQuestionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profile              Profile            @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([assessmentQuestionId], map: "idx_ua_question")
+  @@index([userId], map: "idx_ua_user")
+  @@index([assessmentQuestionId, userId], map: "idx_user_answers_aq_user_hot")
+  @@map("user_answers")
+}
+
+model UserQuestionHistory {
+  userId         String    @map("user_id")
+  questionKind   String    @map("question_kind")
+  questionId     String    @map("question_id")
+  lastResult     String    @map("last_result")
+  lastAnsweredAt DateTime  @default(now()) @map("last_answered_at") @db.Timestamptz(6)
+  lastCorrectAt  DateTime? @map("last_correct_at") @db.Timestamptz(6)
+  profile        Profile   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([userId, questionKind, questionId])
+  @@index([userId, questionKind, questionId, lastCorrectAt], map: "idx_uqh_30day_lookup")
+  @@index([userId], map: "idx_uqh_user")
+  @@map("user_question_history")
+}

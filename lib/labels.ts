@@ -1,0 +1,107 @@
+import {
+  DIFFICULTIES,
+  Difficulty,
+  EXPERIENCE_LEVELS,
+  ExperienceLevel,
+  ASSESSMENT_FLOWS,
+  AssessmentFlow,
+  ASSESSMENT_STATUSES,
+  AssessmentStatus,
+  ASSESSMENT_MODES,
+  AssessmentMode,
+} from "./constants";
+
+export const FLOW_LABELS: Record<AssessmentFlow, string> = {
+  GENERAL: "General aptitude",
+  BASIC_MCQ: "Role-based MCQ",
+  BASIC_SKILLS_MCQ: "Skills-focused MCQ",
+  CODING: "Coding",
+};
+
+export const STATUS_LABELS: Record<AssessmentStatus, string> = {
+  CONFIGURING: "Draft",
+  PREVIEW: "Ready to review",
+  GENERATED: "Ready to start",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Completed",
+  ABANDONED: "Abandoned",
+};
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  EASY: "Easy",
+  MEDIUM: "Medium",
+  HARD: "Hard",
+};
+
+export const EXPERIENCE_LEVEL_LABELS: Record<ExperienceLevel | "MID_LEVEL", string> = {
+  JUNIOR: "Junior",
+  MID: "Mid-level",
+  MID_LEVEL: "Mid-level",
+  SENIOR: "Senior",
+};
+
+export const JD_SOURCE_LABELS: Record<string, string> = {
+  LIBRARY: "Library",
+  AI_GENERATED: "AI-generated",
+  CUSTOM: "Pasted by you",
+  PASTED: "Pasted by you",
+};
+
+export const MODE_LABELS: Record<AssessmentMode, string> = {
+  MCQ: "Multiple choice",
+  CODING: "Coding",
+};
+
+export function getFlowLabel(flow?: string | null): string {
+  if (!flow) return "";
+  return FLOW_LABELS[flow as AssessmentFlow] || flow;
+}
+
+export function getStatusLabel(status?: string | null): string {
+  if (!status) return "";
+  return STATUS_LABELS[status as AssessmentStatus] || status;
+}
+
+export function getDifficultyLabel(diff?: string | null): string {
+  if (!diff) return "";
+  const key = diff.toUpperCase() as Difficulty;
+  return DIFFICULTY_LABELS[key] || diff;
+}
+
+export function getExperienceLabel(exp?: string | null): string {
+  if (!exp) return "";
+  const key = exp.toUpperCase() as ExperienceLevel | "MID_LEVEL";
+  return EXPERIENCE_LEVEL_LABELS[key] || exp;
+}
+
+export function getJdSourceLabel(source?: string | null): string {
+  if (!source) return "";
+  const key = source.toUpperCase();
+  return JD_SOURCE_LABELS[key] || source;
+}
+
+export function getModeLabel(mode?: string | null): string {
+  if (!mode) return "";
+  return MODE_LABELS[mode as AssessmentMode] || mode;
+}
+
+export function formatQuestionCount(count: number): string {
+  return `${count} ${count === 1 ? "question" : "questions"}`;
+}
+
+export function formatTimeLimit(seconds?: number | null): string {
+  if (!seconds) return "No limit";
+  const mins = Math.round(seconds / 60);
+  return `${mins} minutes`;
+}
+
+export function formatDate(date: string | Date | null | undefined): string {
+  if (!date) return "";
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(d);
+}

@@ -1,0 +1,381 @@
+Assessment AI – User Flow
+Assesment
+User sees Categories.
+
+Examples:
+
+   ●​ Commerce
+   ●​ Technology
+   ●​ Healthcare
+
+Under each category, Areas of Interest are displayed.
+
+Examples:
+
+Commerce
+
+   ●​ Marketing
+   ●​ Finance
+   ●​ HR
+
+Technology
+
+   ●​ Software Development
+   ●​ Data Analytics
+   ●​ Cyber Security
+
+User selects an Area of Interest.​
+​
+Exception case - Aptitude tests - Use different flow
+
+
+
+
+Selection based continuation
+The system checks the type of Area of Interest selected.
+
+
+Option 1 – General Assessment
+Examples:
+
+   ●​   Aptitude
+   ●​   Logical Reasoning
+   ●​   Quantitative Ability
+   ●​   Pattern Recognition
+
+Since these are not linked to a specific job role, the user skips Job Title selection and goes
+directly to Assessment Setup.
+
+
+
+
+Flow 1 – General Assessment​
+Once area of interest is selected
+
+User selects:
+
+   ●​ Difficulty
+   ●​ Number of Questions
+   ●​ Preview On/Off
+
+User clicks Generate Assessment.
+
+System loads questions from the Question Library. If all questions from library have been
+answered previously, it AI generates.
+
+If Preview is ON:
+
+   ●​ Show all questions
+   ●​ Allow Replace Question
+   ●​ Start Test
+
+If Preview is OFF:
+
+   ●​ Start Test immediately
+
+After completion:
+
+   ●​ Show Score
+
+
+
+
+If non general assessment is chosen
+User sees all Job Titles under the selected Area of Interest.
+
+Example:
+
+Area of interest - Marketing​
+They see job titles like -
+
+    ●​ Social Media Manager
+    ●​ Content Writer
+    ●​ SEO Specialist
+
+User selects a Job Title.
+
+System checks which assessment type is assigned to that Job Title.
+
+There is also a button:
+
+Create Your Own Assessment​
+​
+If this clicked, then they get the same screen as flow three. More information is given in flow
+three.
+
+
+
+
+JD Screen
+If JD is available, it automatically appears on screen. ​
+​
+User can:
+
+Choose Existing JD
+
+Choose a JD from the library.
+
+Generate JD
+
+Generate a JD using AI.
+
+Paste JD
+
+Paste their own JD.
+
+User finalises the JD.
+Skills Being Tested
+Once a JD is selected, generated, or pasted, the system extracts and displays the skills that will
+be tested.
+
+Example:
+
+Skills Being Tested
+
+   ●​   SEO
+   ●​   Content Writing
+   ●​   Social Media Marketing
+   ●​   Analytics
+
+The user can review these skills before generating the assessment. They can’t edit.
+
+
+
+
+Question Generation
+The system first searches the Question Library using:
+
+   ●​ Skill Tags
+   ●​ Difficulty Level
+
+Questions can be retrieved regardless of whether the JD came from:
+
+   ●​ JD Library
+   ●​ AI Generated JD
+
+The JD source should not affect the ability to use library questions.
+
+If enough questions are available:
+
+   ●​ Load questions from the Question Library
+
+If enough questions are not available:
+
+   ●​ Generate the remaining questions using AI
+
+Example:
+
+User requests 20 questions.
+
+Library provides 15 questions.
+System generates 5 additional questions using AI.
+
+Additional requirement - System should track which library questions the users has previously
+correctly answered. For a period of 30 days, the same questions should not be asked. No
+requirement to track AI questions, those will only be stored in temporary memory. ​
+​
+All AI questions generated should have a skill tracker attached, in order to reflect skill based
+percentage in the final report.
+
+
+
+
+Preview Screen
+If Preview is ON:
+
+   ●​ Show all questions
+   ●​ Allow Replace Question
+
+No answers should be shown.
+
+User clicks Start Test.
+
+If Preview is OFF:
+
+   ●​ Start Test immediately.
+
+
+
+
+Assessment Screen
+User completes the assessment.
+
+After completion:
+
+   ●​ Show Final Score
+   ●​ Show Final Percentage
+   ●​ Show skill based score
+
+                                                                                                   ​
+
+
+
+
+Flow 2 – Basic MCQ
+User selects:
+
+   ●​   Difficulty
+   ●​   Experience Level
+   ●​   Number of Questions
+   ●​   Preview On/Off - Allows you to review questions before the test
+
+They can also create their own assessment.
+
+User clicks Continue.
+
+
+
+
+Flow 3 – Coding Assessment Option
+User selects:
+
+   ●​ Difficulty
+   ●​ Experience Level
+   ●​ Number of Questions
+   ●​ Skills To Focus On
+   ●​ Assessment Mode
+           ○​ MCQ
+           ○​ Coding
+   ●​ Preview On/Off
+
+User clicks Continue.
+
+
+
+
+JD Screen
+Same as Basic + Skills MCQ.
+
+User can:
+
+   ●​ Select a JD from the library
+   ●​ Generate a JD using AI
+   ●​ Paste their own JD
+
+
+
+
+Skills Being Tested
+The system displays the final skills being tested based on:
+
+   ●​ JD Skills
+   ●​ User Selected Skills
+
+Example:
+
+   ●​   React
+   ●​   JavaScript
+   ●​   NodeJS
+   ●​   SQL
+   ●​   MongoDB
+
+The user can review these skills before generating the assessment.
+
+
+
+
+Assessment Generation
+If MCQ Selected
+
+Follow the Basic + Skills MCQ flow.
+
+Questions are generated based on:
+
+   ●​   Selected Skills
+   ●​   JD Skills
+   ●​   Job Title
+   ●​   Difficulty
+
+If Coding Selected
+
+Coding challenges are generated based on:
+
+   ●​ Selected Skills
+   ●​ JD Skill tags
+   ●​ Job Title tags
+
+The system first searches the Coding Question Library.
+
+If sufficient coding challenges are available:
+
+   ●​ Use Coding Library Questions
+
+If sufficient coding challenges are not available:
+   ●​ Generate remaining coding challenges using AI
+
+No additional setup screens are required.
+
+
+
+
+Preview Screen
+If Preview is ON:
+
+Display:
+
+   ●​ Coding Challenge Title
+   ●​ Problem Statement
+
+Allow Replace Question.
+
+No solutions should be shown.
+
+
+
+
+Coding Assessment
+Display:
+
+   ●​   Problem Statement
+   ●​   Code Editor
+   ●​   Run Code
+   ●​   Submit Code
+
+System evaluates submissions against predefined test cases.
+
+
+
+
+Question Replacement Rules
+Applicable to all assessment types.
+
+When a user clicks Replace Question:
+
+Priority Order:
+
+   1.​ Questions never attempted
+   2.​ Questions previously answered incorrectly
+   3.​ AI generated replacement
+
+Questions previously answered correctly should not be reused whenever possible.
+
+
+
+
+Difficulty Levels
+All assessments support:
+
+   ●​ Easy
+   ●​ Medium
+   ●​ Hard
+
+Questions should be filtered based on the selected difficulty level.
+
+
+
+
+Assessment Completion
+For Version 1, the Results Screen only displays:
+
+   ●​ Final Score
+   ●​ Final Percentage
+   ●​ Skill based score
+
+The system should store:
+
+   ●​ Questions answered correctly
+   ●​ Questions answered incorrectly
+
+No detailed analytics, skill breakdowns, AI feedback, or performance reports are required in
+Version 1.
+

@@ -1,0 +1,2084 @@
+Assessment AI — Backend, Database &
+User Flow Implementation
+You are working on an existing Assessment AI application.
+
+Your task is to connect the complete assessment user flow to the backend and database so that
+every assessment type works end-to-end reliably.
+
+Do not treat individual screens as isolated features.
+
+The system has exactly four assessment flows, and this distinction is critical:
+
+   1.​ General Assessment
+   2.​ Basic MCQ
+   3.​ Basic + Skills MCQ
+   4.​ Coding Assessment
+
+The backend, database schema, APIs, assessment-generation logic, question selection,
+replacement logic, submissions, and results must all support these four flows correctly.
+
+Do not merge the four flows into one generic flow if doing so changes their intended behavior.
+
+
+
+
+1. First Understand the Existing Codebase
+Before making changes:
+
+   ●​   Inspect the existing frontend.
+   ●​   Inspect all existing API routes.
+   ●​   Inspect the Prisma/database schema.
+   ●​   Inspect existing assessment-related models.
+   ●​   Inspect the Python/FastAPI service.
+   ●​   Inspect existing OpenAI/AI generation functions.
+   ●​   Inspect authentication and user identification.
+   ●​   Inspect any existing question library implementation.
+   ●​   Inspect JD-related implementation.
+   ●​   Inspect skill-related implementation.
+   ●​   Inspect coding assessment infrastructure, if already present.
+
+Reuse existing working functionality where possible.
+Do not create duplicate models, endpoints, services, or utilities when equivalent functionality
+already exists.
+
+Do not break existing functionality.
+
+
+
+
+2. Architecture
+The application architecture is:
+
+   ●​   Frontend / Main Backend: Next.js + TypeScript
+   ●​   API layer: Next.js API Routes
+   ●​   Database ORM: Prisma
+   ●​   Database: PostgreSQL
+   ●​   AI / processing service: Python + FastAPI
+   ●​   LLM provider: OpenAI
+
+Use the responsibilities appropriately.
+
+Next.js backend should handle:
+
+   ●​   authentication
+   ●​   authorization
+   ●​   user ownership
+   ●​   assessment lifecycle
+   ●​   database operations
+   ●​   question-library queries
+   ●​   question-history checks
+   ●​   JD library operations
+   ●​   assessment configuration
+   ●​   saving assessment attempts
+   ●​   saving answers
+   ●​   calculating or coordinating results
+   ●​   communication with FastAPI
+
+FastAPI should handle:
+
+   ●​   AI question generation
+   ●​   AI coding-question generation
+   ●​   JD generation where applicable
+   ●​   JD skill extraction
+   ●​   structured AI processing
+   ●​ deterministic processing/scoring where appropriate
+
+PostgreSQL should persist durable application data.
+
+Do not use AI memory as a replacement for database persistence.
+
+
+
+
+3. Core Assessment Hierarchy
+The data hierarchy should support:
+
+Category​
+→ Area of Interest​
+→ Job Title​
+→ Assessment Type / Flow​
+→ Assessment Configuration​
+→ JD​
+→ Skills Being Tested​
+→ Questions​
+→ Assessment Attempt​
+→ User Answers​
+→ Results
+
+Example:
+
+Commerce​
+→ Marketing​
+→ Social Media Manager​
+→ Basic + Skills MCQ
+
+Another example:
+
+Technology​
+→ Software Development​
+→ Frontend Developer​
+→ Coding Assessment
+
+General assessments do not require Job Titles.
+
+Example:
+
+General / Aptitude​
+→ General Assessment
+4. Categories and Areas of Interest
+The first screen shows Categories.
+
+Examples:
+
+Commerce
+
+   ●​ Marketing
+   ●​ Finance
+   ●​ HR
+
+Technology
+
+   ●​ Software Development
+   ●​ Data Analytics
+   ●​ Cyber Security
+
+Healthcare
+
+   ●​ relevant healthcare areas
+
+Categories and Areas of Interest must come from the database.
+
+Do not hardcode these relationships in the frontend.
+
+Each Area of Interest must have enough metadata for the backend to determine whether it is:
+
+   ●​ General Assessment
+   ●​ Role-Based Assessment
+
+When the user selects an Area of Interest, the backend determines what happens next.
+
+
+
+
+5. Flow Selection
+Option A — General Assessment
+Examples:
+   ●​   Aptitude
+   ●​   Logical Reasoning
+   ●​   Quantitative Ability
+   ●​   Pattern Recognition
+
+These are not associated with a Job Title.
+
+Therefore:
+
+Area of Interest​
+→ Assessment Setup
+
+The user must NOT see Job Title selection.
+
+
+
+
+Option B — Role-Based Assessment
+Examples:
+
+   ●​   Marketing
+   ●​   Finance
+   ●​   HR
+   ●​   Software Development
+
+The user proceeds:
+
+Area of Interest​
+→ Job Title Selection
+
+Job Titles must be retrieved from the database based on the selected Area of Interest.
+
+Example:
+
+Marketing:
+
+   ●​ Social Media Manager
+   ●​ Content Writer
+   ●​ SEO Specialist
+
+Each Job Title must have an assigned assessment flow/type.
+
+Possible values:
+
+   ●​ BASIC_MCQ
+   ●​ BASIC_SKILLS_MCQ
+   ●​ CODING
+
+The frontend should not decide the flow using hardcoded Job Title names.
+
+The backend/database configuration should determine it.
+
+
+
+
+6. FLOW 1 — GENERAL ASSESSMENT
+This is the first of the four assessment flows.
+
+
+Setup
+After selecting a General Area of Interest, show:
+
+   ●​ Difficulty
+   ●​ Number of Questions
+   ●​ Preview On/Off
+
+Do NOT show:
+
+   ●​   Job Title
+   ●​   Experience Level
+   ●​   JD
+   ●​   Skills To Focus On
+
+User clicks:
+
+Generate Assessment
+
+
+
+
+Question Selection
+Search the Question Library based on:
+
+   ●​   Area of Interest
+   ●​   Difficulty
+   ●​   Question Type
+   ●​   User's question history
+Questions answered correctly by the same user during the previous 30 days should not
+normally be selected.
+
+Priority:
+
+    1.​ Questions never attempted by this user
+    2.​ Questions previously answered incorrectly
+    3.​ AI-generated questions
+
+If enough eligible library questions exist:
+
+Use library questions.
+
+Example:
+
+Requested = 20​
+Eligible library questions = 20
+
+Use all 20.
+
+If insufficient library questions exist:
+
+Example:
+
+Requested = 20​
+Eligible library questions = 14
+
+Use:
+
+    ●​ 14 library questions
+    ●​ 6 AI-generated questions
+
+AI-generated questions do not need long-term question-history tracking.
+
+
+
+
+Preview
+If Preview = ON:
+
+Display all generated questions.
+
+Allow:
+
+Replace Question
+
+Do NOT display:
+   ●​ correct answer
+   ●​ explanation
+   ●​ solution
+
+Then:
+
+Start Test
+
+If Preview = OFF:
+
+Start the assessment immediately.
+
+
+
+
+Completion
+After submission show:
+
+   ●​ Final Score
+   ●​ Final Percentage
+   ●​ Skill-based score if applicable
+
+Persist:
+
+   ●​ assessment attempt
+   ●​ answers
+   ●​ whether each library question was correct or incorrect
+
+This history must later be used by the 30-day filtering logic.
+
+
+
+
+7. FLOW 2 — BASIC MCQ
+This is the second assessment flow.
+
+The user selected a role-based Job Title configured as:
+
+BASIC_MCQ
+
+
+
+
+Setup
+User selects:
+
+   ●​   Difficulty
+   ●​   Experience Level
+   ●​   Number of Questions
+   ●​   Preview On/Off
+
+User can also choose:
+
+Create Your Own Assessment
+
+If Create Your Own Assessment is selected, redirect into the configuration described in Flow 3.
+
+User clicks:
+
+Continue
+
+
+
+
+8. JD SCREEN — FLOW 2
+The assessment requires a Job Description.
+
+If a default JD exists for the selected Job Title, automatically show it.
+
+The user has three options:
+
+Choose Existing JD
+
+Select a JD from the JD Library.
+
+Generate JD
+
+Generate a Job Description with AI based on:
+
+   ●​   Job Title
+   ●​   Area of Interest
+   ●​   Experience Level
+   ●​   relevant metadata
+
+Paste JD
+
+Allow the user to paste their own Job Description.
+
+The user must finalize one JD before proceeding.
+9. JD STORAGE
+Support different JD sources.
+
+Possible source enum:
+
+    ●​ LIBRARY
+    ●​ AI_GENERATED
+    ●​ USER_PASTED
+
+Store the source for traceability.
+
+However:
+
+The JD source must NEVER affect question-library eligibility.
+
+Whether the JD is:
+
+    ●​ from the library
+    ●​ AI generated
+    ●​ pasted
+
+the extracted skills must still be usable to search the Question Library.
+
+
+
+
+10. JD SKILL EXTRACTION
+After the JD is finalized, extract skills.
+
+Example:
+
+Job Title:
+
+SEO Specialist
+
+JD may produce:
+
+    ●​ SEO
+    ●​ Content Writing
+    ●​ Social Media Marketing
+    ●​ Analytics
+
+Display:
+
+
+Skills Being Tested
+    ●​   SEO
+    ●​   Content Writing
+    ●​   Social Media Marketing
+    ●​   Analytics
+
+For Flow 2 these skills are review-only.
+
+The user cannot manually edit them.
+
+
+
+
+11. SKILL NORMALIZATION
+Skills must reference a central Skills table/library.
+
+Do not store arbitrary variations such as:
+
+    ●​   React JS
+    ●​   ReactJS
+    ●​   React.js
+    ●​   react
+
+as separate skills.
+
+Use canonical skills.
+
+Example:
+
+React
+
+Skills should have IDs and normalized names.
+
+AI-extracted skills should be mapped to existing skills whenever possible.
+
+This is important because question-library queries depend on skill IDs/tags.
+12. QUESTION GENERATION — FLOW 2
+Search Question Library using:
+
+    ●​    Skill Tags
+    ●​    Difficulty
+    ●​    Experience Level where applicable
+    ●​    Job Title tags where appropriate
+
+Apply 30-day question-history filtering.
+
+Priority should favor questions matching the assessment skills.
+
+Example:
+
+Requested = 20
+
+Eligible library questions = 15
+
+Result:
+
+    ●​ 15 library questions
+    ●​ 5 AI-generated questions
+
+Every AI-generated question MUST include associated skill IDs/tags.
+
+Example:
+
+Question:
+
+"What is the difference between on-page and off-page SEO?"
+
+Skill:
+
+SEO
+
+This association is mandatory because the final result needs skill-based scoring.
+
+
+
+
+13. FLOW 3 — BASIC + SKILLS MCQ
+This is the third assessment flow.
+
+It follows the same core process as Basic MCQ with one important additional capability:
+Skills To Focus On
+
+
+
+
+Setup
+Show:
+
+    ●​   Difficulty
+    ●​   Experience Level
+    ●​   Number of Questions
+    ●​   Skills To Focus On
+    ●​   Preview On/Off
+
+Multiple Skills To Focus On can be selected.
+
+Examples:
+
+    ●​   SEO
+    ●​   Recruitment
+    ●​   Google Ads
+    ●​   Excel
+
+
+
+
+14. SKILLS TO FOCUS ON RULE
+Users cannot create arbitrary skills.
+
+The Skills To Focus On field must search/select from the Skills database.
+
+If the skill already exists:
+
+Allow selection.
+
+If the skill does not exist:
+
+Do NOT allow the user to add a random custom skill.
+
+The UI can display something such as:
+
+"No matching skill available."
+
+Do not silently create new skills from arbitrary user text.
+15. JD — FLOW 3
+Use the same JD flow as Basic MCQ:
+
+    ●​ Choose Existing JD
+    ●​ Generate JD
+    ●​ Paste JD
+
+Extract JD skills.
+
+
+
+
+16. FINAL SKILLS — FLOW 3
+Combine:
+
+User-selected Skills
+
+Example:
+
+    ●​ Google Ads
+    ●​ Content Writing
+
+with:
+
+JD Skills
+
+Example:
+
+    ●​ SEO
+    ●​ Analytics
+    ●​ Social Media Marketing
+
+Final Skills Being Tested:
+
+    ●​   SEO
+    ●​   Analytics
+    ●​   Social Media Marketing
+    ●​   Google Ads
+    ●​   Content Writing
+Remove duplicates.
+
+Every final skill should reference an actual Skill record.
+
+Store the final assessment-skill mapping so the final assessment can later be reconstructed
+exactly.
+
+
+
+
+17. QUESTION PRIORITY — FLOW 3
+Question-generation priority:
+
+    1.​ User Selected Skills
+    2.​ JD Skills
+    3.​ Job Title Tags
+
+Try to distribute questions across the final skills rather than accidentally generating all questions
+from one skill.
+
+Still apply:
+
+    ●​ Difficulty
+    ●​ Experience Level
+    ●​ 30-day user question history
+
+If library questions are insufficient:
+
+Generate the remaining questions using AI.
+
+Every AI-generated question MUST have skill tags attached.
+
+
+
+
+18. CREATE YOUR OWN ASSESSMENT
+From applicable Role-Based assessment screens, the user may select:
+
+Create Your Own Assessment
+
+This should enter the Flow 3 configuration experience.
+
+It should not create an unrelated fifth assessment flow.
+There are still exactly four assessment flows.
+
+The custom option is a way of configuring the Basic + Skills MCQ flow.
+
+
+
+
+19. FLOW 4 — CODING ASSESSMENT
+This is the fourth assessment flow.
+
+For Job Titles configured to support coding assessments, show:
+
+    ●​   Difficulty
+    ●​   Experience Level
+    ●​   Number of Questions
+    ●​   Skills To Focus On
+    ●​   Assessment Mode
+    ●​   Preview On/Off
+
+Assessment Mode:
+
+    ●​ MCQ
+    ●​ Coding
+
+User clicks:
+
+Continue
+
+
+
+
+20. JD — FLOW 4
+Use the same JD system.
+
+Options:
+
+    ●​ Choose Existing JD
+    ●​ Generate JD
+    ●​ Paste JD
+
+Extract skills.
+
+Combine:
+      ●​ User Selected Skills
+      ●​ JD Skills
+
+and use Job Title skill tags where appropriate.
+
+Example:
+
+      ●​   React
+      ●​   JavaScript
+      ●​   Node.js
+      ●​   SQL
+      ●​   MongoDB
+
+Display the final:
+
+Skills Being Tested
+
+before assessment generation.
+
+
+
+
+21. FLOW 4 — MCQ MODE
+If:
+
+Assessment Mode = MCQ
+
+Use the same question-selection rules as Flow 3.
+
+Search based on:
+
+      1.​ Selected Skills
+      2.​ JD Skills
+      3.​ Job Title Tags
+      4.​ Difficulty
+      5.​ Experience Level where applicable
+
+Then:
+
+Library Questions​
+→ AI fallback if necessary.
+22. FLOW 4 — CODING MODE
+If:
+
+Assessment Mode = Coding
+
+Search the Coding Question Library using:
+
+      ●​   Selected Skills
+      ●​   JD Skills
+      ●​   Job Title Tags
+      ●​   Difficulty
+      ●​   Experience Level where applicable
+
+Apply user-history logic where applicable.
+
+If enough eligible coding challenges exist:
+
+Use library challenges.
+
+Otherwise:
+
+Generate the remaining coding challenges with AI.
+
+Example:
+
+Requested = 5
+
+Eligible library coding challenges = 3
+
+Generate:
+
+      ●​ 3 library coding challenges
+      ●​ 2 AI coding challenges
+
+AI-generated coding challenges must contain enough structured information to be executed and
+evaluated safely.
+
+
+
+
+23. CODING QUESTION STRUCTURE
+A coding challenge should support fields similar to:
+   ●​   id
+   ●​   title
+   ●​   problemStatement
+   ●​   difficulty
+   ●​   skillId / skill tags
+   ●​   starterCode
+   ●​   language
+   ●​   constraints
+   ●​   test cases
+   ●​   expected outputs
+   ●​   source
+   ●​   createdAt
+
+Library coding questions must have predefined test cases.
+
+AI-generated coding questions must also generate structured test cases before being given to
+the user.
+
+Never expose hidden expected solutions or private test cases on the frontend.
+
+
+
+
+24. CODING ASSESSMENT SCREEN
+Display:
+
+   ●​   Challenge Title
+   ●​   Problem Statement
+   ●​   Code Editor
+   ●​   Language where applicable
+   ●​   Run Code
+   ●​   Submit Code
+
+Run Code
+
+Should execute against safe/public test cases where applicable.
+
+Submit Code
+
+Should evaluate against the complete test-case set.
+
+Persist:
+
+   ●​ submitted code
+   ●​    result
+   ●​    passed tests
+   ●​    failed tests
+   ●​    final correctness
+
+The frontend must not be responsible for deciding whether the answer is correct.
+
+Evaluation must happen server-side.
+
+
+
+
+25. PREVIEW — CODING
+If Preview = ON display:
+
+   ●​ Coding Challenge Title
+   ●​ Problem Statement
+
+Allow:
+
+Replace Question
+
+Do NOT show:
+
+   ●​    solution
+   ●​    answer
+   ●​    expected implementation
+   ●​    hidden test cases
+
+If Preview = OFF:
+
+Start immediately.
+
+
+
+
+26. QUESTION REPLACEMENT — ALL
+FOUR FLOWS
+Question replacement must be implemented consistently.
+
+When Replace Question is clicked, exclude the current question and preferably all questions
+already present in the same assessment.
+Priority:
+
+    1.​ Question never attempted by the user
+    2.​ Question previously answered incorrectly
+    3.​ AI-generated replacement
+
+Avoid questions answered correctly in the previous 30 days.
+
+Never return the exact same question that the user just replaced.
+
+Do not accidentally create duplicate questions inside the same assessment.
+
+Replacement must maintain:
+
+    ●​   assessment type
+    ●​   question type
+    ●​   difficulty
+    ●​   appropriate skill
+    ●​   appropriate role/category context
+
+For skill-focused assessments, try to replace a question with another question testing the same
+skill.
+
+
+
+
+27. QUESTION HISTORY — 30 DAY RULE
+This rule is important.
+
+For Question Library questions, track whether a user answered:
+
+    ●​ correctly
+    ●​ incorrectly
+
+If the user answered a library question correctly during the previous 30 days:
+
+Exclude it from normal generation and replacement where possible.
+
+After 30 days it becomes eligible again.
+
+Questions previously answered incorrectly may be reused.
+
+Never-attempted questions have highest priority.
+
+AI-generated questions do not require long-term question-history tracking.
+The history filtering must happen server-side.
+
+Do not download the full question library to the frontend and filter there.
+
+
+
+
+28. ASSESSMENT SNAPSHOT
+Once an assessment is generated, store a snapshot of what was actually selected.
+
+An assessment should retain information such as:
+
+   ●​   userId
+   ●​   assessment flow
+   ●​   assessment mode
+   ●​   categoryId
+   ●​   areaOfInterestId
+   ●​   jobTitleId if applicable
+   ●​   JD/reference
+   ●​   difficulty
+   ●​   experienceLevel if applicable
+   ●​   requestedQuestionCount
+   ●​   previewEnabled
+   ●​   selectedSkillIds
+   ●​   jdSkillIds
+   ●​   finalSkillIds
+   ●​   generated questions
+   ●​   question order
+   ●​   assessment status
+   ●​   createdAt
+   ●​   startedAt
+   ●​   completedAt
+
+Do not dynamically rebuild an already-started assessment from the current Question Library.
+
+Once generated, the assessment should remain stable.
+
+
+
+
+29. ASSESSMENT STATUS
+Use a clear lifecycle.
+For example:
+
+      ●​   CONFIGURING
+      ●​   GENERATED
+      ●​   PREVIEW
+      ●​   IN_PROGRESS
+      ●​   COMPLETED
+      ●​   ABANDONED
+
+Only allow valid transitions.
+
+Example:
+
+CONFIGURING​
+→ GENERATED​
+→ PREVIEW​
+→ IN_PROGRESS​
+→ COMPLETED
+
+or:
+
+CONFIGURING​
+→ GENERATED​
+→ IN_PROGRESS​
+→ COMPLETED
+
+when preview is disabled.
+
+Prevent invalid operations such as:
+
+      ●​   submitting an assessment before starting
+      ●​   modifying configuration after completion
+      ●​   replacing questions after test submission
+      ●​   submitting answers to another user's assessment
+
+
+
+
+30. DATABASE DESIGN
+Review the existing Prisma schema first.
+
+Adapt existing tables if suitable.
+
+Do not blindly create duplicates.
+The data model must conceptually support entities similar to:
+
+User
+
+Existing application user.
+
+Category
+
+Fields such as:
+
+   ●​   id
+   ●​   name
+   ●​   slug
+   ●​   active
+
+AreaOfInterest
+
+   ●​   id
+   ●​   categoryId
+   ●​   name
+   ●​   slug
+   ●​   assessmentClassification
+   ●​   active
+
+Possible classification:
+
+   ●​ GENERAL
+   ●​ ROLE_BASED
+
+JobTitle
+
+   ●​   id
+   ●​   areaOfInterestId
+   ●​   name
+   ●​   slug
+   ●​   assessmentFlow
+   ●​   active
+
+Possible assessmentFlow:
+
+   ●​ BASIC_MCQ
+   ●​ BASIC_SKILLS_MCQ
+   ●​ CODING
+
+Skill
+     ●​   id
+     ●​   name
+     ●​   normalizedName
+     ●​   slug
+     ●​   active
+
+JobTitleSkill
+
+Many-to-many mapping.
+
+JD
+
+Possible fields:
+
+     ●​   id
+     ●​   jobTitleId
+     ●​   title
+     ●​   content
+     ●​   source
+     ●​   createdByUserId where applicable
+     ●​   active
+     ●​   createdAt
+
+JDSkill
+
+JD ↔ Skill mapping.
+
+Question
+
+For MCQ library questions.
+
+Possible fields:
+
+     ●​   id
+     ●​   questionText
+     ●​   difficulty
+     ●​   source
+     ●​   active
+     ●​   createdAt
+
+Question source examples:
+
+     ●​ LIBRARY
+     ●​ AI
+For long-term storage, only permanent library questions need to exist globally.
+
+AI questions can instead be stored as assessment-specific snapshots.
+
+QuestionSkill
+
+Question ↔ Skill mapping.
+
+QuestionArea
+
+Optional relation to Area of Interest.
+
+QuestionJobTitle
+
+Optional relation to Job Title.
+
+QuestionOption
+
+   ●​   id
+   ●​   questionId
+   ●​   text
+   ●​   isCorrect
+
+Correct-answer information must never be sent to the assessment-taking frontend before
+submission.
+
+CodingQuestion
+
+   ●​   id
+   ●​   title
+   ●​   problemStatement
+   ●​   difficulty
+   ●​   starterCode
+   ●​   language
+   ●​   source
+   ●​   active
+
+CodingQuestionSkill
+
+CodingQuestion ↔ Skill.
+
+CodingTestCase
+
+   ●​ id
+   ●​ codingQuestionId
+    ●​ input
+    ●​ expectedOutput
+    ●​ visibility
+
+Possible visibility:
+
+    ●​ PUBLIC
+    ●​ HIDDEN
+
+Assessment
+
+Represents a generated assessment instance.
+
+AssessmentSkill
+
+Stores the final Skills Being Tested.
+
+Include a source field where useful:
+
+    ●​ USER_SELECTED
+    ●​ JD
+    ●​ JOB_TITLE
+
+A skill could have multiple origins, so design this carefully.
+
+AssessmentQuestion
+
+Snapshot/order of questions assigned to one assessment.
+
+Possible fields:
+
+    ●​   assessmentId
+    ●​   libraryQuestionId nullable
+    ●​   codingQuestionId nullable
+    ●​   sequence
+    ●​   source
+    ●​   skillId
+    ●​   questionSnapshot JSON where appropriate
+    ●​   replacement metadata
+
+This is important for AI-generated questions because they do not necessarily belong in the
+permanent Question Library.
+
+AssessmentAttempt
+If Assessment itself represents configuration separately from a user's attempt, model attempts
+appropriately.
+
+Otherwise make the ownership/lifecycle explicit.
+
+UserAnswer
+
+Possible fields:
+
+   ●​   assessmentQuestionId
+   ●​   userId
+   ●​   selectedOptionId
+   ●​   submittedCode where applicable
+   ●​   isCorrect
+   ●​   score
+   ●​   submittedAt
+
+UserQuestionHistory
+
+This can either be an explicit table or derived efficiently from UserAnswer records.
+
+It must support fast queries for:
+
+   ●​ user
+   ●​ library question
+   ●​ last correct answer date
+
+The exact implementation can differ as long as the 30-day rule is reliable.
+
+
+
+
+31. DATABASE RELATIONSHIP PRINCIPLE
+Do not store important relationships only as strings.
+
+Prefer IDs and foreign keys.
+
+For example, do not rely on:
+
+question.skill = "React"
+
+
+when a canonical Skill entity exists.
+
+Use relationships such as:
+Question
+ ↕
+QuestionSkill
+ ↕
+Skill
+
+
+This prevents inconsistent skill matching.
+
+
+
+
+32. QUESTION LIBRARY QUERY LOGIC
+Create centralized server-side question-selection logic.
+
+Do not repeat slightly different query logic in every API route.
+
+The selection engine should take parameters similar to:
+
+      ●​   userId
+      ●​   assessmentFlow
+      ●​   assessmentMode
+      ●​   categoryId
+      ●​   areaOfInterestId
+      ●​   jobTitleId
+      ●​   selectedSkillIds
+      ●​   jdSkillIds
+      ●​   finalSkillIds
+      ●​   difficulty
+      ●​   experienceLevel
+      ●​   requestedCount
+      ●​   excludedQuestionIds
+
+It should return the best eligible library questions.
+
+Then calculate:
+
+remainingCount = requestedCount - libraryQuestions.length
+
+If:
+
+remainingCount > 0
+
+call AI generation for exactly that remaining amount.
+33. AI QUESTION GENERATION
+AI output must be structured.
+
+Never depend on unvalidated free-form LLM text.
+
+For MCQ generation require structured output similar to:
+
+{
+    "questions": [
+      {
+        "question": "...",
+        "difficulty": "MEDIUM",
+        "skillId": "...",
+        "options": [
+          {
+            "text": "...",
+            "isCorrect": false
+          }
+        ]
+      }
+    ]
+}
+
+
+Validate AI output server-side.
+
+Check:
+
+      ●​   requested number of questions
+      ●​   valid skill
+      ●​   valid difficulty
+      ●​   exactly one correct option where appropriate
+      ●​   sufficient answer options
+      ●​   no empty values
+      ●​   no obvious duplicates
+
+Never trust raw AI output directly.
+34. AI CODING QUESTION GENERATION
+Coding output must also use a strict validated structure.
+
+Example:
+
+{
+    "questions": [
+      {
+        "title": "...",
+        "problemStatement": "...",
+        "skillId": "...",
+        "difficulty": "MEDIUM",
+        "language": "javascript",
+        "starterCode": "...",
+        "testCases": [
+          {
+            "input": "...",
+            "expectedOutput": "...",
+            "visibility": "HIDDEN"
+          }
+        ]
+      }
+    ]
+}
+
+
+Validate before saving/using.
+
+
+
+
+35. QUESTION COUNT GUARANTEE
+The system must never silently return fewer questions than requested.
+
+Example:
+
+User requests 20.
+
+Library returns 13.
+
+AI generation must attempt to generate 7.
+Final assessment should contain 20 unique questions.
+
+If question generation genuinely fails, return a proper backend error rather than starting an
+incomplete assessment without explanation.
+
+
+
+
+36. DUPLICATE PREVENTION
+Within one assessment:
+
+   ●​   no duplicate library question IDs
+   ●​   no repeated AI questions
+   ●​   no duplicate replacement question
+   ●​   no repeated coding challenge
+
+When generating AI questions, compare normalized question text against already-selected
+questions where practical.
+
+
+
+
+37. RESULTS — VERSION 1
+After assessment completion show only:
+
+   ●​ Final Score
+   ●​ Final Percentage
+   ●​ Skill-Based Score
+
+No additional analytics are required for V1.
+
+Do NOT add:
+
+   ●​   AI feedback
+   ●​   detailed performance reports
+   ●​   personality analysis
+   ●​   candidate recommendations
+   ●​   advanced analytics
+
+unless already required elsewhere in the product.
+38. SKILL-BASED SCORE
+Every scored question must be associated with at least one skill where skill scoring is expected.
+
+Calculate:
+
+Skill Percentage =
+Correct Questions For Skill
+/
+Total Questions For Skill
+× 100
+
+
+Example:
+
+SEO:
+
+3 correct / 4 questions
+
+= 75%
+
+JavaScript:
+
+4 correct / 5 questions
+
+= 80%
+
+Do not calculate skill percentages on the frontend from untrusted values.
+
+Backend should return the final result.
+
+
+
+
+39. GENERAL ASSESSMENT SKILLS
+If general assessments need skill-based scoring, treat areas such as:
+
+   ●​ Logical Reasoning
+   ●​ Quantitative Ability
+   ●​ Pattern Recognition
+
+as measurable assessment skills/domains.
+If the existing product does not require skill-based scores for General Assessments, keep the
+implementation compatible without forcing artificial skills.
+
+
+
+
+40. SECURITY
+Never send these fields to the frontend before an answer is submitted:
+
+   ●​   correct answer
+   ●​   isCorrect
+   ●​   expected answer
+   ●​   hidden test case
+   ●​   coding solution
+   ●​   scoring secrets
+
+Users must only be able to access:
+
+   ●​   their own generated assessments
+   ●​   their own attempts
+   ●​   their own results
+   ●​   permitted shared library metadata
+
+Validate assessment ownership on every relevant backend endpoint.
+
+Do not trust:
+
+   ●​ userId from frontend
+   ●​ score from frontend
+   ●​ isCorrect from frontend
+
+Derive user identity from authenticated session/token.
+
+Calculate correctness server-side.
+
+
+
+
+41. API DESIGN
+Inspect existing routes first and reuse conventions.
+
+The backend should conceptually support operations such as:
+Taxonomy
+
+     ●​   Get Categories
+     ●​   Get Areas by Category
+     ●​   Get Job Titles by Area
+     ●​   Get Skills
+     ●​   Search Skills
+
+Assessment Configuration
+
+     ●​ Create Assessment
+     ●​ Update Assessment Configuration
+     ●​ Resolve Assessment Flow
+
+JD
+
+     ●​   Get JD Library
+     ●​   Select JD
+     ●​   Generate JD
+     ●​   Save/Use Pasted JD
+     ●​   Extract JD Skills
+
+Assessment Generation
+
+     ●​ Generate Assessment
+     ●​ Replace Question
+     ●​ Start Assessment
+
+Submission
+
+     ●​   Submit MCQ Answer / answers
+     ●​   Run Code
+     ●​   Submit Code
+     ●​   Complete Assessment
+
+Results
+
+     ●​ Get Assessment Result
+
+Do not necessarily create one endpoint for every bullet if the existing architecture has a cleaner
+structure.
+
+The important requirement is correct separation of responsibilities and predictable API behavior.
+42. TRANSACTIONS
+Use database transactions for operations where partial writes could corrupt an assessment.
+
+Examples:
+
+Assessment generation may involve:
+
+   1.​ creating Assessment
+   2.​ attaching skills
+   3.​ attaching library questions
+   4.​ storing AI-generated question snapshots
+   5.​ updating assessment status
+
+These operations should not leave a half-created assessment if something fails.
+
+Use Prisma transactions where appropriate.
+
+
+
+
+43. IDEMPOTENCY / DOUBLE CLICK
+PROTECTION
+Prevent duplicate assessments if the user double-clicks:
+
+Generate Assessment
+
+Prevent duplicate submission if:
+
+Submit Test
+
+is triggered twice.
+
+Frontend loading states help, but backend protection is still required.
+
+Do not rely exclusively on UI button disabling.
+
+
+
+
+44. CONCURRENCY
+Be careful if two requests attempt to:
+
+   ●​   replace the same question
+   ●​   submit the same assessment
+   ●​   generate the same assessment
+   ●​   finish the same attempt
+
+Validate current assessment state before modification.
+
+
+
+
+45. VALIDATION
+Every API must validate input.
+
+Examples:
+
+Difficulty must be one of:
+
+   ●​ EASY
+   ●​ MEDIUM
+   ●​ HARD
+
+Number of Questions must be within configured system limits.
+
+Experience level must be valid.
+
+Selected Skill IDs must exist.
+
+Job Title must belong to selected Area of Interest.
+
+Area must belong to selected Category.
+
+Selected JD must be valid for its expected context.
+
+Assessment Flow must match the Job Title configuration.
+
+Coding mode should only be available where supported.
+
+Never trust frontend relationships.
+
+
+
+
+46. FRONTEND STATE
+The frontend should receive enough backend information to determine the next valid step.
+
+Do not duplicate business rules between frontend and backend.
+
+For example:
+
+After Area selection the API can return:
+
+{
+    "areaId": "...",
+    "classification": "ROLE_BASED",
+    "nextStep": "JOB_TITLE"
+}
+
+
+After Job Title selection:
+
+{
+    "jobTitleId": "...",
+    "assessmentFlow": "BASIC_SKILLS_MCQ",
+    "nextStep": "ASSESSMENT_SETUP"
+}
+
+
+The backend/database is the source of truth.
+
+
+
+
+47. FOUR-FLOW STATE MACHINE
+The final implementation must preserve these paths.
+
+
+FLOW 1
+Categories
+→ Area of Interest
+→ GENERAL detected
+→ General Setup
+→ Generate Assessment
+→ Library Questions
+→ AI fallback if required
+→ Preview OR Start
+→ Assessment
+→ Submit
+→ Results
+
+
+
+FLOW 2
+Categories
+→ Area of Interest
+→ ROLE_BASED
+→ Job Title
+→ BASIC_MCQ
+→ Setup
+→ JD
+→ Skills Extraction
+→ Skills Being Tested
+→ Question Library
+→ AI fallback
+→ Preview OR Start
+→ Assessment
+→ Submit
+→ Results
+
+
+
+FLOW 3
+Categories
+→ Area of Interest
+→ ROLE_BASED
+→ Job Title
+→ BASIC_SKILLS_MCQ
+→ Setup + Skills To Focus On
+→ JD
+→ JD Skill Extraction
+→ Merge Selected Skills + JD Skills
+→ Final Skills Being Tested
+→ Question Library
+→ AI fallback
+→ Preview OR Start
+→ Assessment
+→ Submit
+→ Results
+
+
+
+FLOW 4
+Categories
+→ Area of Interest
+→ ROLE_BASED
+→ Job Title
+→ CODING
+→ Setup + Skills + Mode
+
+IF MODE = MCQ:
+   → JD
+   → Final Skills
+   → MCQ Library
+   → AI fallback
+   → Preview OR Start
+   → Assessment
+   → Results
+
+IF MODE = CODING:
+   → JD
+   → Final Skills
+   → Coding Library
+   → AI fallback
+   → Preview OR Start
+   → Coding Assessment
+   → Run / Submit Code
+   → Results
+
+
+These four paths are mandatory.
+
+
+
+
+48. EDGE CASES
+Handle at minimum:
+
+   ●​   Category has no Areas
+   ●​   Area has no Job Titles
+   ●​   Job Title has no default JD
+   ●​   JD has no extractable skills
+   ●​   AI extracts skill not present in Skill Library
+   ●​   User selects duplicate skills
+   ●​   Library has zero eligible questions
+   ●​   User correctly answered all available library questions in previous 30 days
+   ●​     Library only partially satisfies requested question count
+   ●​     AI question generation fails
+   ●​     AI returns malformed JSON
+   ●​     AI generates duplicate questions
+   ●​     assessment generation request is retried
+   ●​     question replacement is clicked multiple times
+   ●​     replacement pool is exhausted
+   ●​     user refreshes during preview
+   ●​     user refreshes during assessment
+   ●​     user leaves and returns
+   ●​     assessment is already completed
+   ●​     user attempts to submit twice
+   ●​     user tries to access another user's assessment
+   ●​     JD gets modified after an assessment was already generated
+   ●​     Question Library question gets edited after an assessment starts
+   ●​     Skill name changes after an assessment starts
+
+Use snapshots where necessary so old assessments remain historically correct.
+
+
+
+
+49. DATABASE SEEDING / ADMIN DATA
+Categories, Areas, Job Titles, Skills, default JDs, and library questions should be maintainable
+as database data.
+
+Do not hardcode production taxonomy in React components.
+
+If seed files already exist, extend them cleanly.
+
+Ensure relations are created using stable IDs/slugs.
+
+
+
+
+50. PERFORMANCE
+Question selection should be performed efficiently in PostgreSQL/Prisma.
+
+Do not:
+
+   1.​ retrieve the entire Question Library
+   2.​ retrieve the entire user history
+   3.​ filter everything in JavaScript
+
+Use database filtering wherever practical.
+
+Add indexes for commonly queried fields/relationships such as:
+
+   ●​   categoryId
+   ●​   areaOfInterestId
+   ●​   jobTitleId
+   ●​   skillId
+   ●​   difficulty
+   ●​   userId
+   ●​   questionId
+   ●​   completedAt / answeredAt
+   ●​   assessmentId
+
+Choose exact indexes based on the final Prisma schema.
+
+
+
+
+51. SOURCE TRACKING
+For every assessment question, know whether it came from:
+
+   ●​   QUESTION_LIBRARY
+   ●​   AI_GENERATED
+   ●​   CODING_LIBRARY
+   ●​   AI_CODING_GENERATED
+
+This is required so that:
+
+   ●​ 30-day tracking applies correctly
+   ●​ AI questions are not incorrectly added to permanent history
+   ●​ replacement logic behaves correctly
+
+
+
+
+52. AI QUESTIONS ARE TEMPORARY
+AI-generated questions should NOT automatically become permanent Question Library
+questions.
+They belong to the generated assessment/attempt and may be stored as an assessment
+snapshot for persistence.
+
+They do not need the same cross-assessment 30-day history tracking as library questions.
+
+Do not accidentally pollute the permanent Question Library with every AI generation.
+
+
+
+
+53. IMPLEMENTATION APPROACH
+Work in this order:
+
+Phase 1 — Audit
+
+Understand:
+
+   ●​   current schema
+   ●​   current frontend
+   ●​   current APIs
+   ●​   current FastAPI implementation
+   ●​   existing reusable functionality
+
+Phase 2 — Data Model
+
+Fix or extend:
+
+   ●​   Categories
+   ●​   Areas
+   ●​   Job Titles
+   ●​   Skills
+   ●​   JDs
+   ●​   Questions
+   ●​   Coding Questions
+   ●​   Assessments
+   ●​   Answers
+   ●​   Question History
+
+Phase 3 — Backend
+
+Implement:
+
+   ●​ taxonomy APIs
+   ●​ flow resolution
+   ●​   JD handling
+   ●​   skill extraction
+   ●​   centralized question selection
+   ●​   AI fallback
+   ●​   replacement logic
+   ●​   assessment lifecycle
+   ●​   submission
+   ●​   scoring
+
+Phase 4 — Frontend Integration
+
+Connect every screen to actual backend responses.
+
+Remove hardcoded fake data when database-backed data is expected.
+
+Phase 5 — Testing
+
+Test all four flows independently.
+
+
+
+
+54. REQUIRED TEST SCENARIOS
+Do not consider this feature complete without testing these scenarios.
+
+Flow 1
+
+General Assessment with:
+
+   ●​   enough library questions
+   ●​   insufficient library questions
+   ●​   preview ON
+   ●​   preview OFF
+   ●​   replacement
+   ●​   30-day history filtering
+
+Flow 2
+
+Basic MCQ with:
+
+   ●​ Existing JD
+   ●​ AI JD
+   ●​ Pasted JD
+    ●​    library-only questions
+    ●​    mixed library + AI
+    ●​    preview ON/OFF
+    ●​    replacement
+
+Flow 3
+
+Basic + Skills with:
+
+    ●​    one selected skill
+    ●​    multiple selected skills
+    ●​    overlapping JD + selected skill
+    ●​    nonexistent skill search
+    ●​    partial library coverage
+    ●​    AI fallback
+    ●​    correct skill scoring
+
+Flow 4
+
+Test both:
+
+    ●​ MCQ mode
+    ●​ Coding mode
+
+Coding mode must test:
+
+    ●​    coding library question
+    ●​    AI-generated coding question
+    ●​    Run Code
+    ●​    Submit Code
+    ●​    public tests
+    ●​    hidden tests
+    ●​    preview
+    ●​    replacement
+    ●​    final score
+
+
+
+
+55. DATABASE CONSISTENCY TEST
+Verify:
+
+    ●​ no orphan records
+    ●​ correct foreign keys
+   ●​     correct cascade/restrict behavior
+   ●​     no duplicate AssessmentQuestion entries
+   ●​     no duplicate AssessmentSkill mappings
+   ●​     completed assessment cannot be mutated improperly
+   ●​     AI question snapshot survives refresh/reload
+   ●​     assessment can be reconstructed completely from database state
+
+
+
+
+56. DO NOT DO THESE
+Do not:
+
+   ●​     hardcode Job Title → assessment flow mappings in frontend
+   ●​     hardcode skill relationships
+   ●​     trust frontend score calculations
+   ●​     send correct answers before assessment completion
+   ●​     put all business logic inside React components
+   ●​     create random skills from arbitrary user input
+   ●​     require AI for questions when library questions exist
+   ●​     permanently save every AI-generated question into the Question Library
+   ●​     ask correctly answered library questions again within 30 days unless unavoidable
+   ●​     return duplicate questions in one assessment
+   ●​     change assessment questions after the test starts unless explicitly supported
+   ●​     rebuild an existing assessment every time the page refreshes
+   ●​     lose AI-generated questions after refresh
+   ●​     let JD source determine whether library questions can be used
+   ●​     create a fifth assessment flow for Create Your Own Assessment
+   ●​     silently return fewer questions than requested
+   ●​     mix coding questions and MCQs accidentally
+   ●​     expose hidden coding test cases
+   ●​     calculate authoritative scores on the client
+
+
+
+
+57. EXPECTED FINAL RESULT
+The final product must behave as one connected system:
+
+DATABASE CONFIGURATION
+    ↓
+Categories
+      ↓
+Areas of Interest
+      ↓
+Backend Determines General / Role-Based
+      ↓
+Job Title when required
+      ↓
+Backend Determines One of EXACTLY 4 Flows
+      ↓
+Assessment Configuration
+      ↓
+JD when required
+      ↓
+Skill Resolution
+      ↓
+Question Library Search
+      ↓
+30-Day User History Filtering
+      ↓
+AI Fallback for Missing Questions
+      ↓
+Persist Generated Assessment
+      ↓
+Preview / Replacement
+      ↓
+Assessment Attempt
+      ↓
+Server-Side Evaluation
+      ↓
+Persist Correct / Incorrect History
+      ↓
+Final Score
+      ↓
+Final Percentage
+      ↓
+Skill-Based Score
+
+
+The database must be the source of truth for taxonomy and relationships.
+
+The backend must be the source of truth for business logic, flow selection, assessment state,
+question selection, correctness, and scoring.
+
+The frontend should primarily render the current state and send user actions.
+58. BEFORE WRITING CODE
+Before implementing changes, provide:
+
+   1.​ Existing architecture assessment
+   2.​ Existing database/schema assessment
+   3.​ What is already implemented
+   4.​ What is missing
+   5.​ What needs modification
+   6.​ Proposed Prisma relationship changes
+   7.​ Proposed API changes
+   8.​ How each of the four flows maps to the database
+   9.​ Potential conflicts with existing implementation
+
+Then implement the changes.
+
+Do not rewrite working parts unnecessarily.
+
+
+
+
+59. AFTER IMPLEMENTATION
+After implementation, provide a concise report containing:
+
+Database Changes
+
+What models/relations/migrations were added or changed.
+
+Backend Changes
+
+Which APIs/services were added or updated.
+
+FastAPI / AI Changes
+
+What AI-generation/extraction logic changed.
+
+Frontend Integration
+
+Which screens are now connected to real backend/database data.
+Four Flow Verification
+
+Explicitly confirm and describe:
+
+   ●​   Flow 1 — General Assessment
+   ●​   Flow 2 — Basic MCQ
+   ●​   Flow 3 — Basic + Skills MCQ
+   ●​   Flow 4 — Coding Assessment
+
+Edge Cases Fixed
+
+List the important failure conditions handled.
+
+Remaining Issues
+
+Do not claim something works if it has not actually been implemented or tested.
+
+
+
+
+Final Instruction
+This is not only a UI task.
+
+Treat this as a complete frontend → backend → database → AI service → backend →
+frontend integration.
+
+The most important requirement is that the system has exactly four assessment flows and
+that each flow works correctly from the first database query through assessment completion.
+
+Before changing code, trace the complete data path.
+
+After changing code, trace it again and verify that there are no broken transitions, missing
+persistence steps, incorrect relationships, duplicated questions, exposed answers, invalid
+assessment states, or frontend-only business rules.
+
+Prefer correctness, maintainability, database integrity, and predictable behavior over shortcuts.
+
