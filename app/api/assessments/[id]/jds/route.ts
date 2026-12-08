@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import {
+  getCandidateJdsForJobTitle,
+  validateLiveSetupChain,
+} from "@/lib/catalog/queries";
 import { JobDescriptionDTO } from "@/lib/dto/jd.dto";
 
 export async function GET(
@@ -29,23 +33,24 @@ export async function GET(
     );
   }
 
-  // Fetch JDs for this job title:
-  // - source = 'LIBRARY' OR created_by_user_id = user.id
-  // NEVER return other users' pasted or generated JDs
-  const rawJds = await prisma.jobDescription.findMany({
-    where: {
+  if (assessment.status === "CONFIGURING") {
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
       jobTitleId: assessment.jobTitleId,
-      active: true,
-      OR: [
-        { source: "LIBRARY" },
-        { createdByUserId: user.id },
-      ],
-    },
-    include: {
-      jdSkills: {
-        include: { skill: true },
-      },
-    },
+    });
+    if (!valid.ok) {
+      return NextResponse.json(
+        { error: "This role is no longer available" },
+        { status: 400 }
+      );
+    }
+  }
+
+  // Fetch JDs for this job title using candidateJdWhere(user.id) + liveSkill
+  const rawJds = await getCandidateJdsForJobTitle({
+    userId: user.id,
+    jobTitleId: assessment.jobTitleId,
   });
 
   // Sort: isDefault first, then matching experienceLevel, then by createdAt desc

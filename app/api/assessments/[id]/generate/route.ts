@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
+import { validateLiveSetupChain } from "@/lib/catalog/queries";
+import { liveSkill } from "@/lib/catalog/visibility";
 import { aiClient } from "@/lib/ai-client";
 import { checkUserAiRateLimit } from "@/lib/rate-limit";
 import {
@@ -68,6 +70,20 @@ export async function POST(
     if (!canGenerate(assessment.status)) {
       return NextResponse.json(
         { error: `Assessment cannot be generated from status '${assessment.status}'` },
+        { status: 400 }
+      );
+    }
+
+    // Re-validate visibility chain when continuing from CONFIGURING
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
+      jobTitleId: assessment.jobTitleId,
+      skillIds: assessment.assessmentSkills.map((as) => as.skillId),
+    });
+    if (!valid.ok) {
+      return NextResponse.json(
+        { error: "This role is no longer available" },
         { status: 400 }
       );
     }
@@ -174,13 +190,13 @@ export async function POST(
       let targetSkillIdsForAi = finalSkillIds;
       if (assessment.flow === "GENERAL") {
         const areaSkills = await prisma.skill.findMany({
-          where: { areaOfInterestId: assessment.areaOfInterestId, active: true },
+          where: { areaOfInterestId: assessment.areaOfInterestId, ...liveSkill },
           select: { id: true },
         });
         targetSkillIdsForAi = areaSkills.map((s) => s.id);
         if (targetSkillIdsForAi.length === 0) {
           const anySkill = await prisma.skill.findFirst({
-            where: { active: true },
+            where: liveSkill,
             select: { id: true },
           });
           if (anySkill) targetSkillIdsForAi = [anySkill.id];
@@ -194,7 +210,7 @@ export async function POST(
       );
 
       const targetSkillObjects = await prisma.skill.findMany({
-        where: { id: { in: allocations.map((a) => a.skillId) } },
+        where: { id: { in: allocations.map((a) => a.skillId) }, ...liveSkill },
         select: { id: true, name: true },
       });
       const skillMap = new Map(targetSkillObjects.map((s) => [s.id, s.name]));

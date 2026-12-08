@@ -280,7 +280,16 @@ export function GenerateClient({ assessment }: GenerateClientProps) {
                 </div>
 
                 <div className="flex justify-center pt-2 gap-3">
-                  {error.includes("daily free AI quota") ? (
+                  {error.includes("no longer available") ? (
+                    <Link href="/assessments/new">
+                      <Button
+                        variant="secondary"
+                        className="h-10 px-5 rounded-lg text-xs font-medium border-slate-200"
+                      >
+                        Choose another role
+                      </Button>
+                    </Link>
+                  ) : error.includes("daily free AI quota") ? (
                     <Link href="/assessments">
                       <Button
                         variant="secondary"

@@ -1,10 +1,25 @@
+import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { CATALOG_CACHE_TAGS } from "@/lib/catalog/cache";
+import { getLiveAreaBySlug } from "@/lib/catalog/queries";
 import { AreaOfInterestDTO } from "@/lib/dto/catalog.dto";
 import { AssessmentClassification, AssessmentFlow } from "@/lib/constants";
 
-export const revalidate = 3600;
+function getCachedArea(slug: string) {
+  return unstable_cache(
+    async () => getLiveAreaBySlug(slug),
+    ["catalog-area", slug],
+    {
+      revalidate: 60,
+      tags: [
+        CATALOG_CACHE_TAGS.categories,
+        CATALOG_CACHE_TAGS.areas,
+        CATALOG_CACHE_TAGS.jobTitles,
+      ],
+    }
+  )();
+}
 
 export async function GET(
   _request: NextRequest,
@@ -16,16 +31,7 @@ export async function GET(
   }
 
   const { slug } = await params;
-
-  const area = await prisma.areaOfInterest.findUnique({
-    where: { slug, active: true },
-    include: {
-      jobTitles: {
-        where: { active: true },
-        orderBy: { name: "asc" },
-      },
-    },
-  });
+  const area = await getCachedArea(slug);
 
   if (!area) {
     return NextResponse.json({ error: "Area not found" }, { status: 404 });
@@ -59,7 +65,7 @@ export async function GET(
     { area: areaDTO },
     {
       headers: {
-        "Cache-Control": "private, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": "private, no-store",
       },
     }
   );

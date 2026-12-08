@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
+import { liveArea, liveCategory, liveJobTitle, liveSkill } from "@/lib/catalog/visibility";
 import {
   CreateAssessmentInputSchema,
   validateFlowRules,
@@ -38,17 +39,17 @@ export async function POST(request: NextRequest) {
 
   const input = parseResult.data;
 
-  // Verify category, area, and optional jobTitle concurrently
+  // Verify category, area, and optional jobTitle concurrently using full visibility chain
   const [category, area, jobTitle] = await Promise.all([
-    prisma.category.findUnique({
-      where: { id: input.categoryId, active: true },
+    prisma.category.findFirst({
+      where: { id: input.categoryId, ...liveCategory },
     }),
-    prisma.areaOfInterest.findUnique({
-      where: { id: input.areaOfInterestId, active: true },
+    prisma.areaOfInterest.findFirst({
+      where: { id: input.areaOfInterestId, ...liveArea },
     }),
     input.jobTitleId
-      ? prisma.jobTitle.findUnique({
-          where: { id: input.jobTitleId, active: true },
+      ? prisma.jobTitle.findFirst({
+          where: { id: input.jobTitleId, ...liveJobTitle },
         })
       : Promise.resolve(null),
   ]);
@@ -103,12 +104,12 @@ export async function POST(request: NextRequest) {
 
   const config = validation.data;
 
-  // Validate that all requested skill IDs actually exist in the database
+  // Validate that all requested skill IDs actually exist and are LIVE
   if (config.skillIds.length > 0) {
     const existingSkills = await prisma.skill.findMany({
       where: {
         id: { in: config.skillIds },
-        active: true,
+        ...liveSkill,
       },
       select: { id: true },
     });

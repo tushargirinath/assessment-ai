@@ -1,10 +1,25 @@
+import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { CATALOG_CACHE_TAGS } from "@/lib/catalog/cache";
+import { getLiveJobTitleBySlug } from "@/lib/catalog/queries";
 import { JobTitleDTO } from "@/lib/dto/catalog.dto";
 import { AssessmentFlow } from "@/lib/constants";
 
-export const revalidate = 3600;
+function getCachedJobTitle(slug: string) {
+  return unstable_cache(
+    async () => getLiveJobTitleBySlug(slug),
+    ["catalog-job-title", slug],
+    {
+      revalidate: 60,
+      tags: [
+        CATALOG_CACHE_TAGS.categories,
+        CATALOG_CACHE_TAGS.areas,
+        CATALOG_CACHE_TAGS.jobTitles,
+      ],
+    }
+  )();
+}
 
 export async function GET(
   _request: NextRequest,
@@ -16,10 +31,7 @@ export async function GET(
   }
 
   const { slug } = await params;
-
-  const jobTitle = await prisma.jobTitle.findUnique({
-    where: { slug, active: true },
-  });
+  const jobTitle = await getCachedJobTitle(slug);
 
   if (!jobTitle) {
     return NextResponse.json({ error: "Job title not found" }, { status: 404 });
@@ -39,7 +51,7 @@ export async function GET(
     { jobTitle: dto },
     {
       headers: {
-        "Cache-Control": "private, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": "private, no-store",
       },
     }
   );

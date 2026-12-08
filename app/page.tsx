@@ -32,20 +32,27 @@ export default async function HomePage() {
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link href={user ? "/assessments" : "/signup"}>
+              <Link href={user ? "/assessments" : "/login"}>
                 <Button size="lg" className="w-full sm:w-auto gap-2">
-                  <span>{user ? "Go to Assessments" : "Get Started"}</span>
+                  <span>Candidate login</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              {!user && (
-                <Link href="/login">
-                  <Button variant="secondary" size="lg" className="w-full sm:w-auto">
-                    Sign in to your account
-                  </Button>
-                </Link>
-              )}
+              <Link href="/admin">
+                <Button variant="secondary" size="lg" className="w-full sm:w-auto gap-2">
+                  <Shield className="h-4 w-4 text-brand-600" />
+                  <span>Admin login</span>
+                </Button>
+              </Link>
             </div>
+            {!user && (
+              <p className="mt-4 text-sm text-text-muted">
+                New candidate?{" "}
+                <Link href="/signup" className="font-medium text-brand-600 hover:text-brand-700">
+                  Create an account
+                </Link>
+              </p>
+            )}
           </div>
         </section>
 

@@ -6,6 +6,8 @@ import { generateId } from "@/lib/id";
 import { aiClient } from "@/lib/ai-client";
 import { checkUserAiRateLimit } from "@/lib/rate-limit";
 import { extractSkillsDeterministic } from "@/lib/skills/normalize";
+import { getCandidateJdById, validateLiveSetupChain } from "@/lib/catalog/queries";
+import { liveSkill } from "@/lib/catalog/visibility";
 import { JobDescriptionDTO, FinalSkillsGroupedDTO } from "@/lib/dto/jd.dto";
 import { SkillDTO } from "@/lib/dto/catalog.dto";
 
@@ -118,14 +120,24 @@ export async function POST(
   let isNewJd = false;
   let jdSkillIds: string[] = [];
 
+  if (assessment.status === "CONFIGURING") {
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
+      jobTitleId: assessment.jobTitleId,
+    });
+    if (!valid.ok) {
+      return NextResponse.json(
+        { error: "This role is no longer available" },
+        { status: 400 }
+      );
+    }
+  }
+
   if (body.existingJdId) {
-    const existingJd = await prisma.jobDescription.findUnique({
-      where: { id: body.existingJdId, active: true },
-      include: {
-        jdSkills: {
-          include: { skill: true },
-        },
-      },
+    const existingJd = await getCandidateJdById({
+      userId: user.id,
+      jdId: body.existingJdId,
     });
 
     if (!existingJd || existingJd.jobTitleId !== assessment.jobTitleId) {
@@ -133,11 +145,6 @@ export async function POST(
         { error: "Job description not found for this role" },
         { status: 404 }
       );
-    }
-
-    // Security check: cannot access other users' private JDs
-    if (existingJd.source !== "LIBRARY" && existingJd.createdByUserId !== user.id) {
-      return NextResponse.json({ error: "Job description not found" }, { status: 404 });
     }
 
     finalJdId = existingJd.id;
@@ -184,10 +191,10 @@ export async function POST(
       finalJdContent = body.pastedText!.trim();
     }
 
-    // Fetch candidate skills for this area & job title
+    // Fetch LIVE candidate skills for this area & job title
     const candidateSkills = await prisma.skill.findMany({
       where: {
-        active: true,
+        ...liveSkill,
         OR: [
           { areaOfInterestId: assessment.areaOfInterestId },
           { jobTitleSkills: { some: { jobTitleId: assessment.jobTitleId } } },
@@ -244,12 +251,12 @@ export async function POST(
     usedFallback = false;
     skillOrigin = "JD";
   } else {
-    // Fallback to core skills from job_title_skills
+    // Fallback to LIVE core skills from job_title_skills
     const coreSkills = await prisma.jobTitleSkill.findMany({
       where: {
         jobTitleId: assessment.jobTitleId,
         isCore: true,
-        skill: { active: true },
+        skill: { is: liveSkill },
       },
       select: { skillId: true },
     });
@@ -259,7 +266,7 @@ export async function POST(
       const anyJobSkills = await prisma.jobTitleSkill.findMany({
         where: {
           jobTitleId: assessment.jobTitleId,
-          skill: { active: true },
+          skill: { is: liveSkill },
         },
         take: 5,
         select: { skillId: true },
@@ -286,6 +293,8 @@ export async function POST(
           experienceLevel: assessment.experienceLevel,
           isDefault: false,
           active: true,
+          publish_status: "LIVE",
+          published_at: new Date(),
           createdByUserId: user.id,
         },
       });

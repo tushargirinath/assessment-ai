@@ -1,10 +1,19 @@
+import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { CATALOG_CACHE_TAGS } from "@/lib/catalog/cache";
+import { getLiveCategories } from "@/lib/catalog/queries";
 import { CategoryDTO } from "@/lib/dto/catalog.dto";
 import { AssessmentClassification } from "@/lib/constants";
 
-export const revalidate = 3600;
+const getCachedCategories = unstable_cache(
+  async () => getLiveCategories(),
+  ["catalog-categories"],
+  {
+    revalidate: 60,
+    tags: [CATALOG_CACHE_TAGS.categories, CATALOG_CACHE_TAGS.areas],
+  }
+);
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -12,16 +21,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const categories = await prisma.category.findMany({
-    where: { active: true },
-    orderBy: { displayOrder: "asc" },
-    include: {
-      areasOfInterest: {
-        where: { active: true },
-        orderBy: { displayOrder: "asc" },
-      },
-    },
-  });
+  const categories = await getCachedCategories();
 
   const dtoArray: CategoryDTO[] = categories.map((cat) => ({
     id: cat.id,
@@ -45,7 +45,7 @@ export async function GET() {
     { categories: dtoArray },
     {
       headers: {
-        "Cache-Control": "private, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": "private, no-store",
       },
     }
   );

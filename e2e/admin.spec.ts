@@ -1,0 +1,32 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("Admin Access & Shell", () => {
+  test("signed-out request to /admin redirects to /login", async ({ page }) => {
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/login\?redirectTo=%2Fadmin/);
+  });
+
+  test("signed-out request to /api/admin/me returns 401", async ({ request }) => {
+    const res = await request.get("/api/admin/me");
+    expect(res.status()).toBe(401);
+  });
+
+  test("authenticated admin sees Admin Console dashboard and role badge", async ({
+    page,
+  }) => {
+    const email = process.env.E2E_ADMIN_EMAIL;
+    const password = process.env.E2E_ADMIN_PASSWORD;
+    test.skip(!email || !password, "E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD not set");
+
+    await page.goto("/login");
+    await page.getByLabel(/email/i).fill(email!);
+    await page.getByLabel(/password/i).fill(password!);
+    await page.getByRole("button", { name: /sign in/i }).click();
+
+    await page.waitForURL(/\/assessments/);
+    await page.goto("/admin");
+
+    await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
+    await expect(page.getByText(/Full admin|Add-only admin/)).toBeVisible();
+  });
+});

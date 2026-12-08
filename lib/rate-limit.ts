@@ -113,3 +113,18 @@ export async function checkUserWarmupRateLimit(userId: string): Promise<{
 }> {
   return checkAndRecordRateLimit(userId, "warmup", WARMUP_WINDOW_DURATION_MS, 6);
 }
+
+export async function checkAdminWriteRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  const envVal = process.env.ADMIN_WRITE_RATE_LIMIT_PER_10_MIN;
+  const maxWrites = envVal ? parseInt(envVal, 10) || 120 : 120;
+  return checkAndRecordRateLimit(
+    userId,
+    "admin_write",
+    CODING_WINDOW_DURATION_MS,
+    maxWrites
+  );
+}

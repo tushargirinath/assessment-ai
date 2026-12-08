@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { validateLiveSetupChain } from "@/lib/catalog/queries";
 import { FinalSkillsGroupedDTO } from "@/lib/dto/jd.dto";
 import { SkillDTO } from "@/lib/dto/catalog.dto";
 
@@ -27,6 +28,21 @@ export async function GET(
     where: { assessmentId: assessment.id },
     include: { skill: true },
   });
+
+  if (assessment.status === "CONFIGURING") {
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
+      jobTitleId: assessment.jobTitleId,
+      skillIds: assessmentSkills.map((as) => as.skillId),
+    });
+    if (!valid.ok) {
+      return NextResponse.json(
+        { error: "This role is no longer available" },
+        { status: 400 }
+      );
+    }
+  }
 
   const mapToSkillDTO = (s: {
     id: string;

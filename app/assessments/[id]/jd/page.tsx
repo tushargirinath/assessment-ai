@@ -1,7 +1,13 @@
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import {
+  getCandidateJdsForJobTitle,
+  validateLiveSetupChain,
+} from "@/lib/catalog/queries";
 import { TopBar } from "@/components/layout/top-bar";
+import { ErrorState } from "@/components/ui/error-state";
 import { JobDescriptionDTO } from "@/lib/dto/jd.dto";
 import { JdClient } from "./jd-client";
 
@@ -33,21 +39,39 @@ export default async function JobDescriptionPage({
     redirect(`/assessments/${id}/generate`);
   }
 
-  // Fetch available library and user's JDs for this job title
-  const rawJds = await prisma.jobDescription.findMany({
-    where: {
+  if (assessment.status === "CONFIGURING") {
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
       jobTitleId: assessment.jobTitleId,
-      active: true,
-      OR: [
-        { source: "LIBRARY" },
-        { createdByUserId: user.id },
-      ],
-    },
-    include: {
-      jdSkills: {
-        include: { skill: true },
-      },
-    },
+    });
+    if (!valid.ok) {
+      return (
+        <div className="flex min-h-screen flex-col bg-background">
+          <TopBar userEmail={user.email} />
+          <main className="flex-1 mx-auto max-w-[760px] w-full px-4 py-12">
+            <ErrorState
+              title="This role is no longer available"
+              description="The selected role or track is no longer active. Please start a new assessment."
+            />
+            <div className="mt-6 text-center">
+              <Link
+                href="/assessments/new"
+                className="text-sm font-medium text-brand-600 hover:text-brand-700"
+              >
+                Choose another role
+              </Link>
+            </div>
+          </main>
+        </div>
+      );
+    }
+  }
+
+  // Fetch available library and user's JDs for this job title
+  const rawJds = await getCandidateJdsForJobTitle({
+    userId: user.id,
+    jobTitleId: assessment.jobTitleId,
   });
 
   const sortedJds = [...rawJds].sort((a, b) => {

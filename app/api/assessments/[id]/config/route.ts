@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
+import { liveSkill } from "@/lib/catalog/visibility";
 import {
   UpdateAssessmentConfigSchema,
   validateFlowRules,
@@ -108,12 +109,12 @@ export async function PATCH(
 
   const config = validation.data;
 
-  // Validate skill IDs exist
+  // Validate skill IDs exist and are LIVE
   if (config.skillIds.length > 0) {
     const existingSkills = await prisma.skill.findMany({
       where: {
         id: { in: config.skillIds },
-        active: true,
+        ...liveSkill,
       },
       select: { id: true },
     });

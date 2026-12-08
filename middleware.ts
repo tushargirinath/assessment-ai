@@ -43,11 +43,47 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Protect /assessments and all sub-routes
-  if (request.nextUrl.pathname.startsWith("/assessments")) {
+  const pathname = request.nextUrl.pathname;
+  const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+
+  // Protect /admin/* (session check only; real admin authorization runs in server code)
+  if (isAdminPage) {
     if (!user) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
+      loginUrl.searchParams.set("redirectTo", pathname);
+      const redirectResponse = NextResponse.redirect(loginUrl);
+      redirectResponse.headers.set("X-Robots-Tag", "noindex, nofollow");
+      redirectResponse.headers.set("Cache-Control", "no-store");
+      return redirectResponse;
+    }
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "no-store");
+  }
+
+  // Protect /api/admin/* (session check only; real admin authorization runs in route handlers)
+  if (isAdminApi) {
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        {
+          status: 401,
+          headers: {
+            "X-Robots-Tag": "noindex, nofollow",
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "no-store");
+  }
+
+  // Protect /assessments and all sub-routes
+  if (pathname.startsWith("/assessments")) {
+    if (!user) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirectTo", pathname);
       return NextResponse.redirect(loginUrl);
     }
   }

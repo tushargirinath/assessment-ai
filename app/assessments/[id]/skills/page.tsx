@@ -1,7 +1,10 @@
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { validateLiveSetupChain } from "@/lib/catalog/queries";
 import { TopBar } from "@/components/layout/top-bar";
+import { ErrorState } from "@/components/ui/error-state";
 import { SkillsClient, SkillItem } from "./skills-client";
 
 export default async function SkillsReviewPage({
@@ -34,6 +37,36 @@ export default async function SkillsReviewPage({
   // General flow has no JD or skills review step
   if (assessment.flow === "GENERAL") {
     redirect(`/assessments/${id}/generate`);
+  }
+
+  if (assessment.status === "CONFIGURING") {
+    const valid = await validateLiveSetupChain({
+      categoryId: assessment.categoryId,
+      areaOfInterestId: assessment.areaOfInterestId,
+      jobTitleId: assessment.jobTitleId,
+      skillIds: assessment.assessmentSkills.map((as) => as.skillId),
+    });
+    if (!valid.ok) {
+      return (
+        <div className="flex min-h-screen flex-col bg-background">
+          <TopBar userEmail={user.email} />
+          <main className="flex-1 mx-auto max-w-[760px] w-full px-4 py-12">
+            <ErrorState
+              title="This role is no longer available"
+              description="The selected role or skills are no longer active. Please start a new assessment."
+            />
+            <div className="mt-6 text-center">
+              <Link
+                href="/assessments/new"
+                className="text-sm font-medium text-brand-600 hover:text-brand-700"
+              >
+                Choose another role
+              </Link>
+            </div>
+          </main>
+        </div>
+      );
+    }
   }
 
   const jdSkills = assessment.assessmentSkills.filter((as) => as.origin === "JD");

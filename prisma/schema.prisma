@@ -16,21 +16,30 @@ model AssessmentData {
 }
 
 model AreaOfInterest {
-  id                       String       @id
-  categoryId               String       @map("category_id")
+  id                       String           @id
+  categoryId               String           @map("category_id")
   name                     String
-  slug                     String       @unique
-  assessmentClassification String       @map("assessment_classification")
+  slug                     String           @unique
+  assessmentClassification String           @map("assessment_classification")
   description              String?
-  displayOrder             Int          @default(0) @map("display_order")
-  active                   Boolean      @default(true)
-  category                 Category     @relation(fields: [categoryId], references: [id], onUpdate: NoAction)
+  displayOrder             Int              @default(0) @map("display_order")
+  active                   Boolean          @default(true)
+  publish_status           String           @default("DRAFT")
+  created_by               String?
+  updated_by               String?
+  updated_at               DateTime?        @db.Timestamptz(6)
+  published_at             DateTime?        @db.Timestamptz(6)
+  published_by             String?
+  archived_at              DateTime?        @db.Timestamptz(6)
+  category                 Category         @relation(fields: [categoryId], references: [id], onUpdate: NoAction)
   assessments              Assessment[]
   jobTitles                JobTitle[]
+  question_areas           question_areas[]
   questions                Question[]
   skills                   Skill[]
 
   @@index([categoryId], map: "idx_areas_category")
+  @@index([categoryId, publish_status, active], map: "idx_areas_category_publish_active")
   @@map("areas_of_interest")
 }
 
@@ -125,6 +134,14 @@ model Category {
   description     String?
   displayOrder    Int              @default(0) @map("display_order")
   active          Boolean          @default(true)
+  publish_status  String           @default("DRAFT")
+  created_by      String?
+  updated_by      String?
+  updated_at      DateTime?        @db.Timestamptz(6)
+  published_at    DateTime?        @db.Timestamptz(6)
+  published_by    String?
+  archived_at     DateTime?        @db.Timestamptz(6)
+  kind            String           @default("JOB_TRACK")
   areasOfInterest AreaOfInterest[]
   assessments     Assessment[]
 
@@ -144,25 +161,34 @@ model CodingQuestionSkill {
 }
 
 model CodingQuestion {
-  id                   String                @id
-  title                String
-  problemStatement     String                @map("problem_statement")
-  difficulty           String
-  language             String
-  functionName         String                @map("function_name")
-  starterCode          String?               @map("starter_code")
-  constraints          String?
-  source               String                @default("LIBRARY")
-  active               Boolean               @default(true)
-  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  assessmentQuestions  AssessmentQuestion[]
-  codingQuestionSkills CodingQuestionSkill[]
-  testCases            CodingTestCase[]
+  id                         String                       @id
+  title                      String
+  problemStatement           String                       @map("problem_statement")
+  difficulty                 String
+  language                   String
+  functionName               String                       @map("function_name")
+  starterCode                String?                      @map("starter_code")
+  constraints                String?
+  source                     String                       @default("LIBRARY")
+  active                     Boolean                      @default(true)
+  createdAt                  DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  publish_status             String                       @default("DRAFT")
+  created_by                 String?
+  updated_by                 String?
+  updated_at                 DateTime?                    @db.Timestamptz(6)
+  published_at               DateTime?                    @db.Timestamptz(6)
+  published_by               String?
+  archived_at                DateTime?                    @db.Timestamptz(6)
+  assessmentQuestions        AssessmentQuestion[]
+  coding_question_job_titles coding_question_job_titles[]
+  codingQuestionSkills       CodingQuestionSkill[]
+  testCases                  CodingTestCase[]
 
   @@index([difficulty], map: "idx_cq_difficulty")
   @@index([language], map: "idx_cq_language")
   @@index([difficulty, language, active], map: "idx_coding_questions_diff_lang_active")
   @@index([difficulty, language, active], map: "idx_coding_questions_diff_lang_active_hot")
+  @@index([publish_status, active], map: "idx_coding_questions_publish_active")
   @@map("coding_questions")
 }
 
@@ -205,6 +231,15 @@ model JobDescription {
   active          Boolean      @default(true)
   createdByUserId String?      @map("created_by_user_id")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  publish_status  String       @default("DRAFT")
+  created_by      String?
+  updated_by      String?
+  updated_at      DateTime?    @db.Timestamptz(6)
+  published_at    DateTime?    @db.Timestamptz(6)
+  published_by    String?
+  archived_at     DateTime?    @db.Timestamptz(6)
+  experience_band String?
+  origin          String?
   assessments     Assessment[]
   jdSkills        JdSkill[]
   jobTitle        JobTitle     @relation(fields: [jobTitleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -229,22 +264,32 @@ model JobTitleSkill {
 }
 
 model JobTitle {
-  id                 String           @id
-  areaOfInterestId   String           @map("area_of_interest_id")
-  name               String
-  slug               String           @unique
-  assessmentFlow     String           @map("assessment_flow")
-  description        String?
-  supportsCodingMode Boolean          @default(false) @map("supports_coding_mode")
-  active             Boolean          @default(true)
-  assessments        Assessment[]
-  jobDescriptions    JobDescription[]
-  jobTitleSkills     JobTitleSkill[]
-  areaOfInterest     AreaOfInterest   @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
-  questions          Question[]
+  id                         String                       @id
+  areaOfInterestId           String                       @map("area_of_interest_id")
+  name                       String
+  slug                       String                       @unique
+  assessmentFlow             String                       @map("assessment_flow")
+  description                String?
+  supportsCodingMode         Boolean                      @default(false) @map("supports_coding_mode")
+  active                     Boolean                      @default(true)
+  publish_status             String                       @default("DRAFT")
+  created_by                 String?
+  updated_by                 String?
+  updated_at                 DateTime?                    @db.Timestamptz(6)
+  published_at               DateTime?                    @db.Timestamptz(6)
+  published_by               String?
+  archived_at                DateTime?                    @db.Timestamptz(6)
+  assessments                Assessment[]
+  coding_question_job_titles coding_question_job_titles[]
+  jobDescriptions            JobDescription[]
+  jobTitleSkills             JobTitleSkill[]
+  areaOfInterest             AreaOfInterest               @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+  question_job_titles        question_job_titles[]
+  questions                  Question[]
 
   @@index([areaOfInterestId], map: "idx_job_titles_area")
   @@index([assessmentFlow], map: "idx_job_titles_flow")
+  @@index([areaOfInterestId, publish_status, active], map: "idx_job_titles_area_publish_active")
   @@map("job_titles")
 }
 
@@ -252,6 +297,7 @@ model Profile {
   id                  String                @id
   email               String
   createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  admins              admins?
   assessments         Assessment[]
   userAnswers         UserAnswer[]
   userQuestionHistory UserQuestionHistory[]
@@ -286,20 +332,29 @@ model QuestionSkill {
 }
 
 model Question {
-  id                  String               @id
-  questionText        String               @map("question_text")
+  id                  String                @id
+  questionText        String                @map("question_text")
   difficulty          String
-  source              String               @default("LIBRARY")
-  areaOfInterestId    String?              @map("area_of_interest_id")
-  jobTitleId          String?              @map("job_title_id")
+  source              String                @default("LIBRARY")
+  areaOfInterestId    String?               @map("area_of_interest_id")
+  jobTitleId          String?               @map("job_title_id")
   explanation         String?
-  active              Boolean              @default(true)
-  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  active              Boolean               @default(true)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  publish_status      String                @default("DRAFT")
+  created_by          String?
+  updated_by          String?
+  updated_at          DateTime?             @db.Timestamptz(6)
+  published_at        DateTime?             @db.Timestamptz(6)
+  published_by        String?
+  archived_at         DateTime?             @db.Timestamptz(6)
   assessmentQuestions AssessmentQuestion[]
+  question_areas      question_areas[]
+  question_job_titles question_job_titles[]
   questionOptions     QuestionOption[]
   questionSkills      QuestionSkill[]
-  areaOfInterest      AreaOfInterest?      @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
-  jobTitle            JobTitle?            @relation(fields: [jobTitleId], references: [id], onUpdate: NoAction)
+  areaOfInterest      AreaOfInterest?       @relation(fields: [areaOfInterestId], references: [id], onUpdate: NoAction)
+  jobTitle            JobTitle?             @relation(fields: [jobTitleId], references: [id], onUpdate: NoAction)
 
   @@index([active], map: "idx_questions_active")
   @@index([areaOfInterestId], map: "idx_questions_area")
@@ -308,6 +363,7 @@ model Question {
   @@index([areaOfInterestId, difficulty, active], map: "idx_questions_area_diff_active_hot")
   @@index([jobTitleId, difficulty, active], map: "idx_questions_job_diff_active")
   @@index([jobTitleId, difficulty, active], map: "idx_questions_job_diff_active_hot")
+  @@index([publish_status, active], map: "idx_questions_publish_active")
   @@map("questions")
 }
 
@@ -320,6 +376,13 @@ model Skill {
   areaOfInterestId     String?               @map("area_of_interest_id")
   description          String?
   active               Boolean               @default(true)
+  publish_status       String                @default("DRAFT")
+  created_by           String?
+  updated_by           String?
+  updated_at           DateTime?             @db.Timestamptz(6)
+  published_at         DateTime?             @db.Timestamptz(6)
+  published_by         String?
+  archived_at          DateTime?             @db.Timestamptz(6)
   assessmentQuestions  AssessmentQuestion[]
   assessmentSkills     AssessmentSkill[]
   codingQuestionSkills CodingQuestionSkill[]
@@ -386,4 +449,65 @@ model AiDailyQuota {
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("ai_daily_quota")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model admin_audit_log {
+  id            String   @id
+  admin_user_id String
+  action        String
+  entity_type   String
+  entity_id     String?
+  before        Json?
+  after         Json?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([admin_user_id, created_at(sort: Desc)], map: "idx_admin_audit_log_admin_created")
+  @@index([entity_type, entity_id], map: "idx_admin_audit_log_entity")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model admins {
+  id         String   @id
+  user_id    String   @unique
+  email      String
+  name       String?
+  role       String
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  profiles   Profile  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model coding_question_job_titles {
+  coding_question_id String
+  job_title_id       String
+  coding_questions   CodingQuestion @relation(fields: [coding_question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  job_titles         JobTitle       @relation(fields: [job_title_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([coding_question_id, job_title_id])
+  @@index([job_title_id], map: "idx_coding_question_job_titles_job_title")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model question_areas {
+  question_id         String
+  area_of_interest_id String
+  areas_of_interest   AreaOfInterest @relation(fields: [area_of_interest_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  questions           Question       @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([question_id, area_of_interest_id])
+  @@index([area_of_interest_id], map: "idx_question_areas_area")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model question_job_titles {
+  question_id  String
+  job_title_id String
+  job_titles   JobTitle @relation(fields: [job_title_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  questions    Question @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([question_id, job_title_id])
+  @@index([job_title_id], map: "idx_question_job_titles_job_title")
 }

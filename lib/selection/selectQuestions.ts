@@ -1,4 +1,12 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import {
+  liveCodingQuestion,
+  liveMcqQuestion,
+  liveSkill,
+} from "@/lib/catalog/visibility";
+
+export type SelectionDbClient = PrismaClient | Prisma.TransactionClient;
 
 export interface SelectQuestionsInput {
   userId: string;
@@ -121,7 +129,8 @@ export function calculateAiSkillAllocation(
  * Implements 30-day rule, tier priorities, round-robin skill allocation, and deduplication.
  */
 export async function selectQuestions(
-  input: SelectQuestionsInput
+  input: SelectQuestionsInput,
+  db: SelectionDbClient = prisma
 ): Promise<SelectionEngineOutput> {
   const {
     userId,
@@ -139,19 +148,22 @@ export async function selectQuestions(
 
   const excludedSet = new Set<string>(excludedQuestionIds);
 
-  // Resolve active final skills if not provided
+  // Resolve active final skills if not provided (LIVE skills only)
   let activeFinalSkillIds = [...finalSkillIds];
   if (activeFinalSkillIds.length === 0) {
     if (jobTitleId) {
-      const jtSkills = await prisma.jobTitleSkill.findMany({
-        where: { jobTitleId },
+      const jtSkills = await db.jobTitleSkill.findMany({
+        where: {
+          jobTitleId,
+          skill: { is: liveSkill },
+        },
         select: { skillId: true },
       });
       activeFinalSkillIds = jtSkills.map((s) => s.skillId);
     }
     if (activeFinalSkillIds.length === 0 && areaId) {
-      const areaSkills = await prisma.skill.findMany({
-        where: { areaOfInterestId: areaId, active: true },
+      const areaSkills = await db.skill.findMany({
+        where: { areaOfInterestId: areaId, ...liveSkill },
         select: { id: true },
       });
       activeFinalSkillIds = areaSkills.map((s) => s.id);
@@ -160,7 +172,7 @@ export async function selectQuestions(
 
   // 1. Fetch user question history for 30-day rule lookup
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const userHistory = await prisma.userQuestionHistory.findMany({
+  const userHistory = await db.userQuestionHistory.findMany({
     where: {
       userId,
       questionKind: kind,
@@ -180,19 +192,20 @@ export async function selectQuestions(
     });
   }
 
-  // 2. Query candidate questions from database
+  // 2. Query candidate questions from database (LIVE + at least one LIVE skill; link tables only)
   let candidateQuestions: any[] = [];
 
   if (kind === "CODING") {
-    // Flow 4 in CODING mode: Query active coding questions linked to final skills
-    candidateQuestions = await prisma.codingQuestion.findMany({
+    // Flow 4 in CODING mode: Query LIVE coding questions linked to LIVE final skills
+    candidateQuestions = await db.codingQuestion.findMany({
       where: {
         difficulty,
-        active: true,
+        ...liveCodingQuestion,
         id: { notIn: Array.from(excludedSet) },
         codingQuestionSkills: {
           some: {
-            skillId: { in: finalSkillIds },
+            skillId: { in: activeFinalSkillIds },
+            skill: { is: liveSkill },
           },
         },
       },
@@ -201,45 +214,72 @@ export async function selectQuestions(
           orderBy: { displayOrder: "asc" },
         },
         codingQuestionSkills: {
+          where: {
+            skill: { is: liveSkill },
+          },
           include: { skill: true },
         },
       },
     });
   } else if (flow === "GENERAL") {
-    // Flow 1: Filter by area_of_interest_id and difficulty
-    candidateQuestions = await prisma.question.findMany({
+    // Flow 1: Filter via question_areas link table, difficulty, and LIVE + LIVE skill
+    candidateQuestions = await db.question.findMany({
       where: {
-        areaOfInterestId: areaId,
         difficulty,
-        active: true,
+        ...liveMcqQuestion,
         id: { notIn: Array.from(excludedSet) },
+        question_areas: {
+          some: {
+            area_of_interest_id: areaId,
+          },
+        },
       },
       include: {
         questionOptions: {
           orderBy: { displayOrder: "asc" },
         },
         questionSkills: {
+          where: {
+            skill: { is: liveSkill },
+          },
           include: { skill: true },
         },
       },
     });
   } else {
-    // Flows 2-4: Filter by matching skills and difficulty (with jobTitle/area fallbacks)
-    candidateQuestions = await prisma.question.findMany({
+    // Flows 2-4: Filter by LIVE skills and difficulty (with question_job_titles / question_areas link-table fallbacks)
+    candidateQuestions = await db.question.findMany({
       where: {
         difficulty,
-        active: true,
+        ...liveMcqQuestion,
         id: { notIn: Array.from(excludedSet) },
         OR: [
           {
             questionSkills: {
               some: {
                 skillId: { in: activeFinalSkillIds },
+                skill: { is: liveSkill },
               },
             },
           },
-          ...(jobTitleId ? [{ jobTitleId }] : []),
-          ...(areaId ? [{ areaOfInterestId: areaId }] : []),
+          ...(jobTitleId
+            ? [
+                {
+                  question_job_titles: {
+                    some: { job_title_id: jobTitleId },
+                  },
+                },
+              ]
+            : []),
+          ...(areaId
+            ? [
+                {
+                  question_areas: {
+                    some: { area_of_interest_id: areaId },
+                  },
+                },
+              ]
+            : []),
         ],
       },
       include: {
@@ -247,8 +287,19 @@ export async function selectQuestions(
           orderBy: { displayOrder: "asc" },
         },
         questionSkills: {
+          where: {
+            skill: { is: liveSkill },
+          },
           include: { skill: true },
         },
+        ...(jobTitleId
+          ? {
+              question_job_titles: {
+                where: { job_title_id: jobTitleId },
+                select: { job_title_id: true },
+              },
+            }
+          : {}),
       },
     });
   }
@@ -282,17 +333,22 @@ export async function selectQuestions(
       }
     }
 
+    // Require at least one LIVE skill on every eligible question
+    const rawLiveSkills = q.codingQuestionSkills || q.questionSkills || [];
+    if (rawLiveSkills.length === 0) {
+      continue;
+    }
+
     // Determine skillId and priority
     let assignedSkillId = "";
     let skillPriority = 4;
 
     if (flow === "GENERAL") {
-      assignedSkillId = q.questionSkills?.[0]?.skillId || activeFinalSkillIds[0] || "general-skill";
+      assignedSkillId = rawLiveSkills[0].skillId;
       skillPriority = 1;
     } else {
       // Find matching skills between question and activeFinalSkillIds
-      const rawSkills = q.codingQuestionSkills || q.questionSkills || [];
-      const qSkillIds = rawSkills.map((qs: any) => qs.skillId);
+      const qSkillIds = rawLiveSkills.map((qs: any) => qs.skillId);
       const matchingSkills = activeFinalSkillIds.filter((sid) => qSkillIds.includes(sid));
 
       if (matchingSkills.length > 0) {
@@ -318,7 +374,12 @@ export async function selectQuestions(
       }
     }
 
-    const jobTitleBonus = jobTitleId && q.jobTitleId === jobTitleId ? 1 : 0;
+    const jobTitleBonus =
+      jobTitleId &&
+      Array.isArray(q.question_job_titles) &&
+      q.question_job_titles.some((qj: any) => qj.job_title_id === jobTitleId)
+        ? 1
+        : 0;
 
     eligibleCandidates.push({
       question: q,
