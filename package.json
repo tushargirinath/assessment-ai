@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hookform/resolvers": "3.10.0",
     "@monaco-editor/react": "^4.7.0",
     "@prisma/client": "^6.4.1",
     "@supabase/ssr": "^0.5.2",
@@ -26,6 +27,7 @@
     "pdfkit": "^0.21.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-hook-form": "7.54.2",
     "tailwind-merge": "^2.6.0",
     "zod": "^3.24.1"
   },

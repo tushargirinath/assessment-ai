@@ -7,21 +7,24 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export interface AdminRouteOptions<TBody = unknown> {
   minRole?: AdminRole;
-  schema?: z.ZodType<TBody>;
+  schema?: z.ZodType<TBody, z.ZodTypeDef, unknown>;
 }
 
-export interface AdminRouteContext<TBody = unknown> {
+export interface AdminRouteContext<TBody = unknown, TParams = Record<string, string>> {
   request: NextRequest;
   admin: AdminUser;
   body: TBody;
+  params: TParams;
 }
 
 export class AdminApiError extends Error {
   status: number;
-  constructor(message: string, status: number = 400) {
+  data?: unknown;
+  constructor(message: string, status: number = 400, data?: unknown) {
     super(message);
     this.name = "AdminApiError";
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -84,11 +87,17 @@ export function verifyAdminCsrfOrigin(request: NextRequest): boolean {
  * - Optional Zod body parsing
  * - Safe generic JSON errors (never leaks Prisma, provider, or stack details)
  */
-export function adminRoute<TBody = unknown>(
-  handler: (ctx: AdminRouteContext<TBody>) => Promise<NextResponse>,
+export function adminRoute<TBody = unknown, TParams = Record<string, string>>(
+  handler: (ctx: AdminRouteContext<TBody, TParams>) => Promise<NextResponse>,
   options: AdminRouteOptions<TBody> = {}
-) {
-  return async (request: NextRequest): Promise<NextResponse> => {
+): {
+  (request: NextRequest): Promise<NextResponse>;
+  (request: NextRequest, routeContext: { params: Promise<TParams> }): Promise<NextResponse>;
+} {
+  return async (
+    request: NextRequest,
+    routeContext?: { params: Promise<TParams> }
+  ): Promise<NextResponse> => {
     try {
       const auth = await requireAdminApi(options.minRole);
       if (!auth.ok) {
@@ -141,14 +150,22 @@ export function adminRoute<TBody = unknown>(
         }
       }
 
+      const resolvedParams = routeContext?.params
+        ? await routeContext.params
+        : ({} as TParams);
+
       return await handler({
         request,
         admin: auth.admin,
         body: parsedBody as TBody,
+        params: resolvedParams,
       });
     } catch (err) {
       if (err instanceof AdminApiError) {
-        return NextResponse.json({ error: err.message }, { status: err.status });
+        return NextResponse.json(
+          err.data !== undefined ? { error: err.message, ...(err.data as object) } : { error: err.message },
+          { status: err.status }
+        );
       }
       console.error("Admin API route error");
       return NextResponse.json(

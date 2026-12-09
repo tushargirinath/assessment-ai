@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import {
   candidateJdWhere,
   liveArea,
+  liveCatalogArea,
+  liveCatalogCategory,
   liveCategory,
   liveJobTitle,
   liveSkill,
@@ -12,11 +14,11 @@ export type DbClient = PrismaClient | Prisma.TransactionClient;
 
 export async function getLiveCategories(db: DbClient = prisma) {
   return db.category.findMany({
-    where: liveCategory,
+    where: liveCatalogCategory,
     orderBy: { displayOrder: "asc" },
     include: {
       areasOfInterest: {
-        where: liveArea,
+        where: liveCatalogArea,
         orderBy: { displayOrder: "asc" },
       },
     },
@@ -27,7 +29,7 @@ export async function getLiveAreaBySlug(slug: string, db: DbClient = prisma) {
   return db.areaOfInterest.findFirst({
     where: {
       slug,
-      ...liveArea,
+      ...liveCatalogArea,
     },
     include: {
       jobTitles: {

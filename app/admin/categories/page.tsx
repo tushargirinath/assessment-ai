@@ -1,14 +1,22 @@
 import { requireAdmin } from "@/lib/admin/auth";
-import { ComingSoon } from "@/components/admin/ComingSoon";
+import { getPermissionsSummary } from "@/lib/admin/permissions";
+import { listCategoriesWithAreas } from "@/lib/admin/services/catalog";
+import { CategoriesClient } from "./categories-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminCategoriesPage() {
-  await requireAdmin("/admin/categories");
+  const admin = await requireAdmin("/admin/categories");
+  const [categories, permissions] = await Promise.all([
+    listCategoriesWithAreas(admin),
+    Promise.resolve(getPermissionsSummary(admin.role)),
+  ]);
+
   return (
-    <ComingSoon
-      title="Categories and areas"
-      description="Manage assessment categories and areas of interest."
+    <CategoriesClient
+      initialCategories={categories}
+      permissions={permissions}
+      adminUserId={admin.userId}
     />
   );
 }

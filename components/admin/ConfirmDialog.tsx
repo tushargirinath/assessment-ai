@@ -12,6 +12,9 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  /** When set, the user must type this exact string to enable the confirm button. */
+  confirmTextMatch?: string;
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,10 +27,23 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   destructive = false,
   loading = false,
+  confirmTextMatch,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const [typedText, setTypedText] = React.useState("");
+
+  React.useEffect(() => {
+    if (!open) {
+      setTypedText("");
+    }
+  }, [open]);
+
   if (!open) return null;
+
+  const requiresMatch = Boolean(confirmTextMatch && confirmTextMatch.length > 0);
+  const matchSatisfied = !requiresMatch || typedText.trim() === confirmTextMatch;
 
   return (
     <div
@@ -65,6 +81,27 @@ export function ConfirmDialog({
 
         <p className="mt-3 text-sm text-text-muted leading-relaxed">{description}</p>
 
+        {children && <div className="mt-4">{children}</div>}
+
+        {requiresMatch && (
+          <div className="mt-4 space-y-1.5">
+            <label
+              htmlFor="confirm-name-input"
+              className="block text-xs font-medium text-text"
+            >
+              Type <span className="font-semibold text-text">{confirmTextMatch}</span> to confirm:
+            </label>
+            <input
+              id="confirm-name-input"
+              type="text"
+              value={typedText}
+              onChange={(e) => setTypedText(e.target.value)}
+              placeholder={confirmTextMatch}
+              className="w-full rounded-input border border-border bg-white px-3 py-2 text-sm text-text focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+        )}
+
         <div className="mt-6 flex justify-end gap-2.5">
           <Button
             type="button"
@@ -78,7 +115,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={loading}
+            disabled={loading || !matchSatisfied}
             className={`inline-flex items-center justify-center rounded-input px-4 py-2 text-sm font-medium text-white transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 ${
               destructive
                 ? "bg-[#DC2626] hover:bg-red-700 focus:ring-red-600"

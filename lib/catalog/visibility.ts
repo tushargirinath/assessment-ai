@@ -76,6 +76,46 @@ export const liveLibraryJd: Prisma.JobDescriptionWhereInput = {
   },
 };
 
+/**
+ * Candidate catalog-listing variants (Admin Prompt 4):
+ * - Keep liveCategory, liveArea, and liveJobTitle unchanged so assessment
+ *   validation (setup, JD, skills, generate) does not reject an in-flight
+ *   CONFIGURING assessment whose area temporarily became "empty".
+ * - In the public catalog browse endpoints (getLiveCategories / getLiveAreaBySlug):
+ *   - A ROLE_BASED area is only listed if it has at least one LIVE job title.
+ *   - A GENERAL area is only listed if it has at least one eligible LIVE MCQ
+ *     question in question_areas with at least one LIVE skill.
+ *   - A category is only listed if it has at least one listable LIVE area.
+ */
+export const liveCatalogArea: Prisma.AreaOfInterestWhereInput = {
+  ...liveArea,
+  OR: [
+    {
+      assessmentClassification: "ROLE_BASED",
+      jobTitles: {
+        some: liveJobTitle,
+      },
+    },
+    {
+      assessmentClassification: "GENERAL",
+      question_areas: {
+        some: {
+          questions: {
+            is: liveMcqQuestion,
+          },
+        },
+      },
+    },
+  ],
+};
+
+export const liveCatalogCategory: Prisma.CategoryWhereInput = {
+  ...liveCategory,
+  areasOfInterest: {
+    some: liveCatalogArea,
+  },
+};
+
 export function candidateJdWhere(userId: string): Prisma.JobDescriptionWhereInput {
   return {
     OR: [

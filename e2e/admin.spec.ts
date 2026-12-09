@@ -11,6 +11,20 @@ test.describe("Admin Access & Shell", () => {
     expect(res.status()).toBe(401);
   });
 
+  test("signed-out request to /admin/categories redirects to /login", async ({
+    page,
+  }) => {
+    await page.goto("/admin/categories");
+    await expect(page).toHaveURL(/\/login\?redirectTo=%2Fadmin%2Fcategories/);
+  });
+
+  test("signed-out request to /api/admin/categories returns 401", async ({
+    request,
+  }) => {
+    const res = await request.get("/api/admin/categories");
+    expect(res.status()).toBe(401);
+  });
+
   test("authenticated admin sees Admin Console dashboard and role badge", async ({
     page,
   }) => {
@@ -28,5 +42,10 @@ test.describe("Admin Access & Shell", () => {
 
     await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
     await expect(page.getByText(/Full admin|Add-only admin/)).toBeVisible();
+
+    await page.goto("/admin/categories");
+    await expect(
+      page.getByRole("heading", { name: "Categories and areas" })
+    ).toBeVisible();
   });
 });
