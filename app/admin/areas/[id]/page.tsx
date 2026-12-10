@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getPermissionsSummary } from "@/lib/admin/permissions";
 import { getAreaDetail } from "@/lib/admin/services/catalog";
+import { listJobTitles } from "@/lib/admin/services/jobTitles";
 import { AdminApiError } from "@/lib/admin/api";
 import { AreaDetailClient } from "./area-detail-client";
 
@@ -25,11 +26,22 @@ export default async function AdminAreaDetailPage({
     throw err;
   }
 
+  const jobTitlesResult =
+    detail.area.assessmentClassification === "ROLE_BASED"
+      ? await listJobTitles(admin, {
+          areaId: id,
+          page: 1,
+          pageSize: 100,
+          includeArchived: true,
+        })
+      : { items: [] };
+
   return (
     <AreaDetailClient
       initialArea={detail.area}
       initialImpact={detail.impact}
       initialAudit={detail.audit}
+      initialJobTitles={jobTitlesResult.items}
       permissions={getPermissionsSummary(admin.role)}
       adminUserId={admin.userId}
     />

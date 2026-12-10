@@ -69,9 +69,9 @@ export function isPrismaUniqueError(err: unknown): boolean {
  */
 export async function resolveUniqueSlugAndId(
   tx: Prisma.TransactionClient,
-  table: "category" | "areaOfInterest",
+  table: "category" | "areaOfInterest" | "jobTitle",
   rawSlugOrName: string,
-  idPrefix: "cat" | "area",
+  idPrefix: "cat" | "area" | "job",
   excludeId?: string
 ): Promise<{ slug: string; id: string }> {
   const baseSlug = slugify(rawSlugOrName);
@@ -91,8 +91,19 @@ export async function resolveUniqueSlugAndId(
       if (!existing) {
         return { slug: candidateSlug, id: candidateId };
       }
-    } else {
+    } else if (table === "areaOfInterest") {
       const existing = await tx.areaOfInterest.findFirst({
+        where: {
+          OR: [{ slug: candidateSlug }, { id: candidateId }],
+          ...(excludeId ? { id: { not: excludeId } } : {}),
+        },
+        select: { id: true },
+      });
+      if (!existing) {
+        return { slug: candidateSlug, id: candidateId };
+      }
+    } else {
+      const existing = await tx.jobTitle.findFirst({
         where: {
           OR: [{ slug: candidateSlug }, { id: candidateId }],
           ...(excludeId ? { id: { not: excludeId } } : {}),

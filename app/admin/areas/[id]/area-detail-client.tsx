@@ -24,11 +24,13 @@ import type {
   AdminAuditEntryDTO,
   AdminCatalogImpactDTO,
 } from "@/lib/admin/dto/catalog";
+import type { AdminJobTitleDTO } from "@/lib/admin/dto/jobTitles";
 
 export interface AreaDetailClientProps {
   initialArea: AdminAreaDTO;
   initialImpact: AdminCatalogImpactDTO;
   initialAudit: AdminAuditEntryDTO[];
+  initialJobTitles: AdminJobTitleDTO[];
   permissions: AdminPermissionsSummary;
   adminUserId: string;
 }
@@ -37,6 +39,7 @@ export function AreaDetailClient({
   initialArea,
   initialImpact,
   initialAudit,
+  initialJobTitles,
   permissions,
   adminUserId,
 }: AreaDetailClientProps) {
@@ -138,11 +141,11 @@ export function AreaDetailClient({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/admin/job-titles?areaId=${area.id}`}
+              href={`/admin/job-titles?area=${area.id}`}
               className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-white px-3 text-xs font-medium text-text hover:bg-slate-50"
             >
               <Briefcase className="h-3.5 w-3.5 text-brand-600" />
-              Job titles ({area.jobTitlesCount})
+              Manage job titles ({area.jobTitlesCount})
             </Link>
             {canEdit && area.active && (
               <Button
@@ -288,6 +291,63 @@ export function AreaDetailClient({
           </p>
         </div>
       </div>
+
+      {/* Job Titles Section */}
+      {area.assessmentClassification === "ROLE_BASED" && (
+        <div className="rounded-card border border-border bg-white shadow-card">
+          <div className="border-b border-border px-5 py-3.5 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-text">
+              Job titles ({initialJobTitles.length})
+            </h2>
+            <Link
+              href={`/admin/job-titles?area=${area.id}`}
+              className="text-xs font-medium text-brand-600 hover:underline"
+            >
+              Open in Job titles →
+            </Link>
+          </div>
+          {initialJobTitles.length === 0 ? (
+            <div className="p-6 text-sm text-text-muted">
+              No job titles have been added to this area yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-border/70">
+              {initialJobTitles.map((jt) => (
+                <div
+                  key={jt.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-blue-50/30"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/admin/job-titles/${jt.id}`}
+                        className="text-sm font-medium text-text hover:text-brand-600"
+                      >
+                        {jt.name}
+                      </Link>
+                      <StatusBadge
+                        publishStatus={jt.publishStatus}
+                        active={jt.active}
+                      />
+                    </div>
+                    <p className="text-xs text-text-muted mt-0.5">
+                      {jt.assessmentFlowLabel} · {jt.skillsCount} skills ·{" "}
+                      {jt.libraryJdsCount} library JDs · {jt.questionCoverageCount}{" "}
+                      question links
+                    </p>
+                  </div>
+                  <Link
+                    href={`/admin/job-titles/${jt.id}`}
+                    className="text-xs font-medium text-brand-600 hover:underline"
+                  >
+                    View job title
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {permissions.viewAudit && (
         <div className="rounded-card border border-border bg-white shadow-card">

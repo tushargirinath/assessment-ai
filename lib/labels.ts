@@ -18,6 +18,15 @@ export const FLOW_LABELS: Record<AssessmentFlow, string> = {
   CODING: "Coding",
 };
 
+export const JOB_TITLE_FLOW_DESCRIPTIONS: Record<
+  "BASIC_MCQ" | "BASIC_SKILLS_MCQ" | "CODING",
+  string
+> = {
+  BASIC_MCQ: "Role-based multiple-choice questions with optional custom skill focus.",
+  BASIC_SKILLS_MCQ: "Multiple-choice questions matched to specific job description skills.",
+  CODING: "Supports both multiple-choice and hands-on live coding assessments.",
+};
+
 export const STATUS_LABELS: Record<AssessmentStatus, string> = {
   CONFIGURING: "Draft",
   PREVIEW: "Ready to review",

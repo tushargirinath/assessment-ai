@@ -25,6 +25,20 @@ test.describe("Admin Access & Shell", () => {
     expect(res.status()).toBe(401);
   });
 
+  test("signed-out request to /admin/job-titles redirects to /login", async ({
+    page,
+  }) => {
+    await page.goto("/admin/job-titles");
+    await expect(page).toHaveURL(/\/login\?redirectTo=%2Fadmin%2Fjob-titles/);
+  });
+
+  test("signed-out request to /api/admin/job-titles returns 401", async ({
+    request,
+  }) => {
+    const res = await request.get("/api/admin/job-titles");
+    expect(res.status()).toBe(401);
+  });
+
   test("authenticated admin sees Admin Console dashboard and role badge", async ({
     page,
   }) => {
