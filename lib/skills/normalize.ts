@@ -35,40 +35,40 @@ export const SKILL_ALIASES: Record<string, string> = {
   reactjs: "react",
   "react.js": "react",
   "react js": "react",
-  reactnative: "react-native",
-  "react native": "react-native",
-  vuejs: "vue",
-  "vue.js": "vue",
-  "vue js": "vue",
+  reactnative: "react native",
+  "react native": "react native",
+  vuejs: "vue.js",
+  "vue.js": "vue.js",
+  "vue js": "vue.js",
   angularjs: "angular",
   "angular.js": "angular",
   "angular js": "angular",
-  nextjs: "nextjs",
-  "next.js": "nextjs",
-  "next js": "nextjs",
+  nextjs: "next.js",
+  "next.js": "next.js",
+  "next js": "next.js",
   typescript: "typescript",
   javascript: "javascript",
-  html5: "html",
-  css3: "css",
-  tailwind: "tailwind-css",
-  tailwindcss: "tailwind-css",
-  "tailwind css": "tailwind-css",
+  html5: "html5",
+  css3: "css3",
+  tailwind: "tailwind css",
+  tailwindcss: "tailwind css",
+  "tailwind css": "tailwind css",
 
   // Backend & Runtime
-  nodejs: "nodejs",
-  "node.js": "nodejs",
-  "node js": "nodejs",
-  node: "nodejs",
-  expressjs: "express",
-  "express.js": "express",
-  "express js": "express",
+  nodejs: "node.js",
+  "node.js": "node.js",
+  "node js": "node.js",
+  node: "node.js",
+  expressjs: "express.js",
+  "express.js": "express.js",
+  "express js": "express.js",
   nestjs: "nestjs",
   "nest.js": "nestjs",
   django: "django",
   fastapi: "fastapi",
   flask: "flask",
-  "spring boot": "spring-boot",
-  springboot: "spring-boot",
+  "spring boot": "spring boot",
+  springboot: "spring boot",
 
   // Databases
   postgres: "postgresql",
@@ -86,22 +86,44 @@ export const SKILL_ALIASES: Record<string, string> = {
   docker: "docker",
 
   // Architecture & Testing
-  "rest api": "rest-api",
-  "restful api": "rest-api",
+  "rest api": "rest apis",
+  "restful api": "rest apis",
   graphql: "graphql",
   jest: "jest",
-  vitest: "vitest",
 
   // Marketing & Domain
   "search engine optimization": "seo",
   seo: "seo",
-  "search engine marketing": "sem",
-  sem: "sem",
-  "google ads": "google-ads",
-  "content writing": "content-writing",
-  copywriting: "content-writing",
+  "google ads": "google ads",
+  "content writing": "content writing",
+  copywriting: "content writing",
   recruitment: "recruitment",
 };
+
+/**
+ * Shared canonical skill name normalizer:
+ * trims, collapses whitespace, and lowercases.
+ */
+export function normalizeSkillName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Compact key for collision & similarity checks:
+ * strips everything except letters, digits, '+' and '#'.
+ */
+export function compactSkillKey(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9+#]/g, "");
+}
+
+/**
+ * Resolves a raw skill name or alias variation to its canonical normalized_name
+ * if present in SKILL_ALIASES; otherwise returns the normalized name.
+ */
+export function resolveSkillAlias(name: string): string {
+  const norm = normalizeSkillName(name);
+  return SKILL_ALIASES[norm] ?? norm;
+}
 
 /**
  * Escapes regex special characters in a search term.

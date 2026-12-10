@@ -213,7 +213,7 @@ async function main() {
       // (g) Seed verification: 97 LIVE seed job titles (17 BASIC_MCQ, 62 BASIC_SKILLS_MCQ, 18 CODING)
       const seedTitles = await tx.jobTitle.findMany({
         where: {
-          id: { not: liveJt.id },
+          created_by: null,
           publish_status: "LIVE",
           active: true,
         },

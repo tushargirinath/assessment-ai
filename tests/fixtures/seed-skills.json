@@ -1,0 +1,1812 @@
+[
+  {
+    "id": "skill-ab-testing",
+    "name": "A/B Testing",
+    "normalizedName": "a/b testing"
+  },
+  {
+    "id": "skill-academic-advising",
+    "name": "Academic Advising",
+    "normalizedName": "academic advising"
+  },
+  {
+    "id": "skill-accessibility-testing",
+    "name": "Accessibility Testing",
+    "normalizedName": "accessibility testing"
+  },
+  {
+    "id": "skill-accessible-design",
+    "name": "Accessible Design",
+    "normalizedName": "accessible design"
+  },
+  {
+    "id": "skill-account-management",
+    "name": "Account Management",
+    "normalizedName": "account management"
+  },
+  {
+    "id": "skill-accounting",
+    "name": "Accounting",
+    "normalizedName": "accounting"
+  },
+  {
+    "id": "skill-accounts-payable",
+    "name": "Accounts Payable",
+    "normalizedName": "accounts payable"
+  },
+  {
+    "id": "skill-accounts-receivable",
+    "name": "Accounts Receivable",
+    "normalizedName": "accounts receivable"
+  },
+  {
+    "id": "skill-addie-model",
+    "name": "ADDIE Model",
+    "normalizedName": "addie model"
+  },
+  {
+    "id": "skill-adobe-after-effects",
+    "name": "Adobe After Effects",
+    "normalizedName": "adobe after effects"
+  },
+  {
+    "id": "skill-adobe-illustrator",
+    "name": "Adobe Illustrator",
+    "normalizedName": "adobe illustrator"
+  },
+  {
+    "id": "skill-adobe-indesign",
+    "name": "Adobe InDesign",
+    "normalizedName": "adobe indesign"
+  },
+  {
+    "id": "skill-adobe-photoshop",
+    "name": "Adobe Photoshop",
+    "normalizedName": "adobe photoshop"
+  },
+  {
+    "id": "skill-adult-learning",
+    "name": "Adult Learning",
+    "normalizedName": "adult learning"
+  },
+  {
+    "id": "skill-advanced-excel",
+    "name": "Advanced Excel",
+    "normalizedName": "advanced excel"
+  },
+  {
+    "id": "skill-agile",
+    "name": "Agile",
+    "normalizedName": "agile"
+  },
+  {
+    "id": "skill-ahrefs",
+    "name": "Ahrefs",
+    "normalizedName": "ahrefs"
+  },
+  {
+    "id": "skill-algorithms",
+    "name": "Algorithms",
+    "normalizedName": "algorithms"
+  },
+  {
+    "id": "skill-analytical-thinking",
+    "name": "Analytical Thinking",
+    "normalizedName": "analytical thinking"
+  },
+  {
+    "id": "skill-anatomy",
+    "name": "Anatomy",
+    "normalizedName": "anatomy"
+  },
+  {
+    "id": "skill-angular",
+    "name": "Angular",
+    "normalizedName": "angular"
+  },
+  {
+    "id": "skill-ansible",
+    "name": "Ansible",
+    "normalizedName": "ansible"
+  },
+  {
+    "id": "skill-ap-style",
+    "name": "AP Style",
+    "normalizedName": "ap style"
+  },
+  {
+    "id": "skill-apache-airflow",
+    "name": "Apache Airflow",
+    "normalizedName": "apache airflow"
+  },
+  {
+    "id": "skill-apache-spark",
+    "name": "Apache Spark",
+    "normalizedName": "apache spark"
+  },
+  {
+    "id": "skill-api-rate-limiting",
+    "name": "API Rate Limiting",
+    "normalizedName": "api rate limiting"
+  },
+  {
+    "id": "skill-api-testing",
+    "name": "API Testing",
+    "normalizedName": "api testing"
+  },
+  {
+    "id": "skill-applicant-tracking-systems",
+    "name": "Applicant Tracking Systems",
+    "normalizedName": "applicant tracking systems"
+  },
+  {
+    "id": "skill-articulate-storyline",
+    "name": "Articulate Storyline",
+    "normalizedName": "articulate storyline"
+  },
+  {
+    "id": "skill-assessment-design",
+    "name": "Assessment Design",
+    "normalizedName": "assessment design"
+  },
+  {
+    "id": "skill-attention-to-detail",
+    "name": "Attention to Detail",
+    "normalizedName": "attention to detail"
+  },
+  {
+    "id": "skill-auditing",
+    "name": "Auditing",
+    "normalizedName": "auditing"
+  },
+  {
+    "id": "skill-authentication-and-authorization",
+    "name": "Authentication & Authorization",
+    "normalizedName": "authentication & authorization"
+  },
+  {
+    "id": "skill-aws",
+    "name": "AWS",
+    "normalizedName": "aws"
+  },
+  {
+    "id": "skill-azure",
+    "name": "Azure",
+    "normalizedName": "azure"
+  },
+  {
+    "id": "skill-b2b-sales",
+    "name": "B2B Sales",
+    "normalizedName": "b2b sales"
+  },
+  {
+    "id": "skill-bash",
+    "name": "Bash",
+    "normalizedName": "bash"
+  },
+  {
+    "id": "skill-bigquery",
+    "name": "BigQuery",
+    "normalizedName": "bigquery"
+  },
+  {
+    "id": "skill-blooms-taxonomy",
+    "name": "Bloom's Taxonomy",
+    "normalizedName": "bloom's taxonomy"
+  },
+  {
+    "id": "skill-bookkeeping",
+    "name": "Bookkeeping",
+    "normalizedName": "bookkeeping"
+  },
+  {
+    "id": "skill-bpmn",
+    "name": "BPMN",
+    "normalizedName": "bpmn"
+  },
+  {
+    "id": "skill-brand-identity",
+    "name": "Brand Identity",
+    "normalizedName": "brand identity"
+  },
+  {
+    "id": "skill-brand-strategy",
+    "name": "Brand Strategy",
+    "normalizedName": "brand strategy"
+  },
+  {
+    "id": "skill-budgeting",
+    "name": "Budgeting",
+    "normalizedName": "budgeting"
+  },
+  {
+    "id": "skill-business-analysis",
+    "name": "Business Analysis",
+    "normalizedName": "business analysis"
+  },
+  {
+    "id": "skill-c-plus-plus",
+    "name": "C++",
+    "normalizedName": "c++"
+  },
+  {
+    "id": "skill-c-sharp",
+    "name": "C#",
+    "normalizedName": "c#"
+  },
+  {
+    "id": "skill-caching",
+    "name": "Caching",
+    "normalizedName": "caching"
+  },
+  {
+    "id": "skill-campaign-management",
+    "name": "Campaign Management",
+    "normalizedName": "campaign management"
+  },
+  {
+    "id": "skill-care-coordination",
+    "name": "Care Coordination",
+    "normalizedName": "care coordination"
+  },
+  {
+    "id": "skill-change-management",
+    "name": "Change Management",
+    "normalizedName": "change management"
+  },
+  {
+    "id": "skill-ci-cd",
+    "name": "CI/CD",
+    "normalizedName": "ci/cd"
+  },
+  {
+    "id": "skill-claims-processing",
+    "name": "Claims Processing",
+    "normalizedName": "claims processing"
+  },
+  {
+    "id": "skill-classroom-management",
+    "name": "Classroom Management",
+    "normalizedName": "classroom management"
+  },
+  {
+    "id": "skill-clinical-assessment",
+    "name": "Clinical Assessment",
+    "normalizedName": "clinical assessment"
+  },
+  {
+    "id": "skill-clinical-documentation",
+    "name": "Clinical Documentation",
+    "normalizedName": "clinical documentation"
+  },
+  {
+    "id": "skill-closing-techniques",
+    "name": "Closing Techniques",
+    "normalizedName": "closing techniques"
+  },
+  {
+    "id": "skill-cloud-security",
+    "name": "Cloud Security",
+    "normalizedName": "cloud security"
+  },
+  {
+    "id": "skill-code-review",
+    "name": "Code Review",
+    "normalizedName": "code review"
+  },
+  {
+    "id": "skill-cold-calling",
+    "name": "Cold Calling",
+    "normalizedName": "cold calling"
+  },
+  {
+    "id": "skill-color-theory",
+    "name": "Color Theory",
+    "normalizedName": "color theory"
+  },
+  {
+    "id": "skill-community-management",
+    "name": "Community Management",
+    "normalizedName": "community management"
+  },
+  {
+    "id": "skill-compensation-and-benefits",
+    "name": "Compensation & Benefits",
+    "normalizedName": "compensation & benefits"
+  },
+  {
+    "id": "skill-computer-vision",
+    "name": "Computer Vision",
+    "normalizedName": "computer vision"
+  },
+  {
+    "id": "skill-concurrency",
+    "name": "Concurrency",
+    "normalizedName": "concurrency"
+  },
+  {
+    "id": "skill-consulting-frameworks",
+    "name": "Consulting Frameworks",
+    "normalizedName": "consulting frameworks"
+  },
+  {
+    "id": "skill-content-marketing",
+    "name": "Content Marketing",
+    "normalizedName": "content marketing"
+  },
+  {
+    "id": "skill-content-strategy",
+    "name": "Content Strategy",
+    "normalizedName": "content strategy"
+  },
+  {
+    "id": "skill-content-writing",
+    "name": "Content Writing",
+    "normalizedName": "content writing"
+  },
+  {
+    "id": "skill-conversion-rate-optimization",
+    "name": "Conversion Rate Optimization",
+    "normalizedName": "conversion rate optimization"
+  },
+  {
+    "id": "skill-copywriting",
+    "name": "Copywriting",
+    "normalizedName": "copywriting"
+  },
+  {
+    "id": "skill-cost-accounting",
+    "name": "Cost Accounting",
+    "normalizedName": "cost accounting"
+  },
+  {
+    "id": "skill-cpt-coding",
+    "name": "CPT Coding",
+    "normalizedName": "cpt coding"
+  },
+  {
+    "id": "skill-crisis-communication",
+    "name": "Crisis Communication",
+    "normalizedName": "crisis communication"
+  },
+  {
+    "id": "skill-critical-care",
+    "name": "Critical Care",
+    "normalizedName": "critical care"
+  },
+  {
+    "id": "skill-crm",
+    "name": "CRM",
+    "normalizedName": "crm"
+  },
+  {
+    "id": "skill-cryptography",
+    "name": "Cryptography",
+    "normalizedName": "cryptography"
+  },
+  {
+    "id": "skill-css3",
+    "name": "CSS3",
+    "normalizedName": "css3"
+  },
+  {
+    "id": "skill-curriculum-design",
+    "name": "Curriculum Design",
+    "normalizedName": "curriculum design"
+  },
+  {
+    "id": "skill-customer-satisfaction",
+    "name": "Customer Satisfaction",
+    "normalizedName": "customer satisfaction"
+  },
+  {
+    "id": "skill-customer-segmentation",
+    "name": "Customer Segmentation",
+    "normalizedName": "customer segmentation"
+  },
+  {
+    "id": "skill-customer-success",
+    "name": "Customer Success",
+    "normalizedName": "customer success"
+  },
+  {
+    "id": "skill-customer-support",
+    "name": "Customer Support",
+    "normalizedName": "customer support"
+  },
+  {
+    "id": "skill-cypress",
+    "name": "Cypress",
+    "normalizedName": "cypress"
+  },
+  {
+    "id": "skill-dart",
+    "name": "Dart",
+    "normalizedName": "dart"
+  },
+  {
+    "id": "skill-data-cleaning",
+    "name": "Data Cleaning",
+    "normalizedName": "data cleaning"
+  },
+  {
+    "id": "skill-data-interpretation",
+    "name": "Data Interpretation",
+    "normalizedName": "data interpretation"
+  },
+  {
+    "id": "skill-data-migration",
+    "name": "Data Migration",
+    "normalizedName": "data migration"
+  },
+  {
+    "id": "skill-data-modeling",
+    "name": "Data Modeling",
+    "normalizedName": "data modeling"
+  },
+  {
+    "id": "skill-data-storytelling",
+    "name": "Data Storytelling",
+    "normalizedName": "data storytelling"
+  },
+  {
+    "id": "skill-data-structures",
+    "name": "Data Structures",
+    "normalizedName": "data structures"
+  },
+  {
+    "id": "skill-data-visualization",
+    "name": "Data Visualization",
+    "normalizedName": "data visualization"
+  },
+  {
+    "id": "skill-data-warehousing",
+    "name": "Data Warehousing",
+    "normalizedName": "data warehousing"
+  },
+  {
+    "id": "skill-database-design",
+    "name": "Database Design",
+    "normalizedName": "database design"
+  },
+  {
+    "id": "skill-dbt",
+    "name": "dbt",
+    "normalizedName": "dbt"
+  },
+  {
+    "id": "skill-debugging",
+    "name": "Debugging",
+    "normalizedName": "debugging"
+  },
+  {
+    "id": "skill-deep-learning",
+    "name": "Deep Learning",
+    "normalizedName": "deep learning"
+  },
+  {
+    "id": "skill-demand-planning",
+    "name": "Demand Planning",
+    "normalizedName": "demand planning"
+  },
+  {
+    "id": "skill-design-handoff",
+    "name": "Design Handoff",
+    "normalizedName": "design handoff"
+  },
+  {
+    "id": "skill-design-systems",
+    "name": "Design Systems",
+    "normalizedName": "design systems"
+  },
+  {
+    "id": "skill-design-thinking",
+    "name": "Design Thinking",
+    "normalizedName": "design thinking"
+  },
+  {
+    "id": "skill-differentiated-instruction",
+    "name": "Differentiated Instruction",
+    "normalizedName": "differentiated instruction"
+  },
+  {
+    "id": "skill-django",
+    "name": "Django",
+    "normalizedName": "django"
+  },
+  {
+    "id": "skill-docker",
+    "name": "Docker",
+    "normalizedName": "docker"
+  },
+  {
+    "id": "skill-dosage-calculation",
+    "name": "Dosage Calculation",
+    "normalizedName": "dosage calculation"
+  },
+  {
+    "id": "skill-dotnet",
+    "name": ".NET",
+    "normalizedName": ".net"
+  },
+  {
+    "id": "skill-drug-interactions",
+    "name": "Drug Interactions",
+    "normalizedName": "drug interactions"
+  },
+  {
+    "id": "skill-dynamic-programming",
+    "name": "Dynamic Programming",
+    "normalizedName": "dynamic programming"
+  },
+  {
+    "id": "skill-e-learning-development",
+    "name": "E-Learning Development",
+    "normalizedName": "e-learning development"
+  },
+  {
+    "id": "skill-editing",
+    "name": "Editing",
+    "normalizedName": "editing"
+  },
+  {
+    "id": "skill-editorial-planning",
+    "name": "Editorial Planning",
+    "normalizedName": "editorial planning"
+  },
+  {
+    "id": "skill-educational-technology",
+    "name": "Educational Technology",
+    "normalizedName": "educational technology"
+  },
+  {
+    "id": "skill-elasticsearch",
+    "name": "Elasticsearch",
+    "normalizedName": "elasticsearch"
+  },
+  {
+    "id": "skill-electronic-health-records",
+    "name": "Electronic Health Records",
+    "normalizedName": "electronic health records"
+  },
+  {
+    "id": "skill-email-marketing",
+    "name": "Email Marketing",
+    "normalizedName": "email marketing"
+  },
+  {
+    "id": "skill-emergency-care",
+    "name": "Emergency Care",
+    "normalizedName": "emergency care"
+  },
+  {
+    "id": "skill-employee-relations",
+    "name": "Employee Relations",
+    "normalizedName": "employee relations"
+  },
+  {
+    "id": "skill-employer-branding",
+    "name": "Employer Branding",
+    "normalizedName": "employer branding"
+  },
+  {
+    "id": "skill-epidemiology",
+    "name": "Epidemiology",
+    "normalizedName": "epidemiology"
+  },
+  {
+    "id": "skill-escalation-management",
+    "name": "Escalation Management",
+    "normalizedName": "escalation management"
+  },
+  {
+    "id": "skill-etl",
+    "name": "ETL",
+    "normalizedName": "etl"
+  },
+  {
+    "id": "skill-excel",
+    "name": "Excel",
+    "normalizedName": "excel"
+  },
+  {
+    "id": "skill-express-js",
+    "name": "Express.js",
+    "normalizedName": "express.js"
+  },
+  {
+    "id": "skill-fastapi",
+    "name": "FastAPI",
+    "normalizedName": "fastapi"
+  },
+  {
+    "id": "skill-feature-engineering",
+    "name": "Feature Engineering",
+    "normalizedName": "feature engineering"
+  },
+  {
+    "id": "skill-figma",
+    "name": "Figma",
+    "normalizedName": "figma"
+  },
+  {
+    "id": "skill-financial-analysis",
+    "name": "Financial Analysis",
+    "normalizedName": "financial analysis"
+  },
+  {
+    "id": "skill-financial-modeling",
+    "name": "Financial Modeling",
+    "normalizedName": "financial modeling"
+  },
+  {
+    "id": "skill-flask",
+    "name": "Flask",
+    "normalizedName": "flask"
+  },
+  {
+    "id": "skill-flutter",
+    "name": "Flutter",
+    "normalizedName": "flutter"
+  },
+  {
+    "id": "skill-forecasting",
+    "name": "Forecasting",
+    "normalizedName": "forecasting"
+  },
+  {
+    "id": "skill-freshdesk",
+    "name": "Freshdesk",
+    "normalizedName": "freshdesk"
+  },
+  {
+    "id": "skill-gaap",
+    "name": "GAAP",
+    "normalizedName": "gaap"
+  },
+  {
+    "id": "skill-git",
+    "name": "Git",
+    "normalizedName": "git"
+  },
+  {
+    "id": "skill-github-actions",
+    "name": "GitHub Actions",
+    "normalizedName": "github actions"
+  },
+  {
+    "id": "skill-go",
+    "name": "Go",
+    "normalizedName": "go"
+  },
+  {
+    "id": "skill-go-to-market-strategy",
+    "name": "Go-to-Market Strategy",
+    "normalizedName": "go-to-market strategy"
+  },
+  {
+    "id": "skill-google-ads",
+    "name": "Google Ads",
+    "normalizedName": "google ads"
+  },
+  {
+    "id": "skill-google-analytics-4",
+    "name": "Google Analytics 4",
+    "normalizedName": "google analytics 4"
+  },
+  {
+    "id": "skill-google-cloud-platform",
+    "name": "Google Cloud Platform",
+    "normalizedName": "google cloud platform"
+  },
+  {
+    "id": "skill-google-search-console",
+    "name": "Google Search Console",
+    "normalizedName": "google search console"
+  },
+  {
+    "id": "skill-graphql",
+    "name": "GraphQL",
+    "normalizedName": "graphql"
+  },
+  {
+    "id": "skill-grpc",
+    "name": "gRPC",
+    "normalizedName": "grpc"
+  },
+  {
+    "id": "skill-gst",
+    "name": "GST",
+    "normalizedName": "gst"
+  },
+  {
+    "id": "skill-health-information-management",
+    "name": "Health Information Management",
+    "normalizedName": "health information management"
+  },
+  {
+    "id": "skill-healthcare-compliance",
+    "name": "Healthcare Compliance",
+    "normalizedName": "healthcare compliance"
+  },
+  {
+    "id": "skill-hipaa",
+    "name": "HIPAA",
+    "normalizedName": "hipaa"
+  },
+  {
+    "id": "skill-hospital-operations",
+    "name": "Hospital Operations",
+    "normalizedName": "hospital operations"
+  },
+  {
+    "id": "skill-hr-analytics",
+    "name": "HR Analytics",
+    "normalizedName": "hr analytics"
+  },
+  {
+    "id": "skill-hris",
+    "name": "HRIS",
+    "normalizedName": "hris"
+  },
+  {
+    "id": "skill-html5",
+    "name": "HTML5",
+    "normalizedName": "html5"
+  },
+  {
+    "id": "skill-hubspot",
+    "name": "HubSpot",
+    "normalizedName": "hubspot"
+  },
+  {
+    "id": "skill-icd-10",
+    "name": "ICD-10",
+    "normalizedName": "icd-10"
+  },
+  {
+    "id": "skill-identity-and-access-management",
+    "name": "Identity & Access Management",
+    "normalizedName": "identity & access management"
+  },
+  {
+    "id": "skill-ifrs",
+    "name": "IFRS",
+    "normalizedName": "ifrs"
+  },
+  {
+    "id": "skill-incident-response",
+    "name": "Incident Response",
+    "normalizedName": "incident response"
+  },
+  {
+    "id": "skill-infection-control",
+    "name": "Infection Control",
+    "normalizedName": "infection control"
+  },
+  {
+    "id": "skill-influencer-marketing",
+    "name": "Influencer Marketing",
+    "normalizedName": "influencer marketing"
+  },
+  {
+    "id": "skill-information-architecture",
+    "name": "Information Architecture",
+    "normalizedName": "information architecture"
+  },
+  {
+    "id": "skill-instructional-design",
+    "name": "Instructional Design",
+    "normalizedName": "instructional design"
+  },
+  {
+    "id": "skill-interaction-design",
+    "name": "Interaction Design",
+    "normalizedName": "interaction design"
+  },
+  {
+    "id": "skill-interviewing",
+    "name": "Interviewing",
+    "normalizedName": "interviewing"
+  },
+  {
+    "id": "skill-inventory-management",
+    "name": "Inventory Management",
+    "normalizedName": "inventory management"
+  },
+  {
+    "id": "skill-investment-analysis",
+    "name": "Investment Analysis",
+    "normalizedName": "investment analysis"
+  },
+  {
+    "id": "skill-java",
+    "name": "Java",
+    "normalizedName": "java"
+  },
+  {
+    "id": "skill-javascript",
+    "name": "JavaScript",
+    "normalizedName": "javascript"
+  },
+  {
+    "id": "skill-jenkins",
+    "name": "Jenkins",
+    "normalizedName": "jenkins"
+  },
+  {
+    "id": "skill-jest",
+    "name": "Jest",
+    "normalizedName": "jest"
+  },
+  {
+    "id": "skill-jira",
+    "name": "Jira",
+    "normalizedName": "jira"
+  },
+  {
+    "id": "skill-jmeter",
+    "name": "JMeter",
+    "normalizedName": "jmeter"
+  },
+  {
+    "id": "skill-journalism",
+    "name": "Journalism",
+    "normalizedName": "journalism"
+  },
+  {
+    "id": "skill-journey-mapping",
+    "name": "Journey Mapping",
+    "normalizedName": "journey mapping"
+  },
+  {
+    "id": "skill-kanban",
+    "name": "Kanban",
+    "normalizedName": "kanban"
+  },
+  {
+    "id": "skill-keyword-research",
+    "name": "Keyword Research",
+    "normalizedName": "keyword research"
+  },
+  {
+    "id": "skill-knowledge-base-writing",
+    "name": "Knowledge Base Writing",
+    "normalizedName": "knowledge base writing"
+  },
+  {
+    "id": "skill-kotlin",
+    "name": "Kotlin",
+    "normalizedName": "kotlin"
+  },
+  {
+    "id": "skill-kpi-reporting",
+    "name": "KPI Reporting",
+    "normalizedName": "kpi reporting"
+  },
+  {
+    "id": "skill-kubernetes",
+    "name": "Kubernetes",
+    "normalizedName": "kubernetes"
+  },
+  {
+    "id": "skill-labour-law",
+    "name": "Labour Law",
+    "normalizedName": "labour law"
+  },
+  {
+    "id": "skill-laravel",
+    "name": "Laravel",
+    "normalizedName": "laravel"
+  },
+  {
+    "id": "skill-layout-design",
+    "name": "Layout Design",
+    "normalizedName": "layout design"
+  },
+  {
+    "id": "skill-lead-generation",
+    "name": "Lead Generation",
+    "normalizedName": "lead generation"
+  },
+  {
+    "id": "skill-lean",
+    "name": "Lean",
+    "normalizedName": "lean"
+  },
+  {
+    "id": "skill-learning-and-development",
+    "name": "Learning & Development",
+    "normalizedName": "learning & development"
+  },
+  {
+    "id": "skill-learning-objectives",
+    "name": "Learning Objectives",
+    "normalizedName": "learning objectives"
+  },
+  {
+    "id": "skill-lesson-planning",
+    "name": "Lesson Planning",
+    "normalizedName": "lesson planning"
+  },
+  {
+    "id": "skill-link-building",
+    "name": "Link Building",
+    "normalizedName": "link building"
+  },
+  {
+    "id": "skill-linkedin-ads",
+    "name": "LinkedIn Ads",
+    "normalizedName": "linkedin ads"
+  },
+  {
+    "id": "skill-linux-administration",
+    "name": "Linux Administration",
+    "normalizedName": "linux administration"
+  },
+  {
+    "id": "skill-lms-administration",
+    "name": "LMS Administration",
+    "normalizedName": "lms administration"
+  },
+  {
+    "id": "skill-logical-reasoning",
+    "name": "Logical Reasoning",
+    "normalizedName": "logical reasoning"
+  },
+  {
+    "id": "skill-logistics",
+    "name": "Logistics",
+    "normalizedName": "logistics"
+  },
+  {
+    "id": "skill-looker",
+    "name": "Looker",
+    "normalizedName": "looker"
+  },
+  {
+    "id": "skill-machine-learning",
+    "name": "Machine Learning",
+    "normalizedName": "machine learning"
+  },
+  {
+    "id": "skill-mailchimp",
+    "name": "Mailchimp",
+    "normalizedName": "mailchimp"
+  },
+  {
+    "id": "skill-malware-analysis",
+    "name": "Malware Analysis",
+    "normalizedName": "malware analysis"
+  },
+  {
+    "id": "skill-manual-testing",
+    "name": "Manual Testing",
+    "normalizedName": "manual testing"
+  },
+  {
+    "id": "skill-market-research",
+    "name": "Market Research",
+    "normalizedName": "market research"
+  },
+  {
+    "id": "skill-marketing-analytics",
+    "name": "Marketing Analytics",
+    "normalizedName": "marketing analytics"
+  },
+  {
+    "id": "skill-marketing-automation",
+    "name": "Marketing Automation",
+    "normalizedName": "marketing automation"
+  },
+  {
+    "id": "skill-marketing-funnels",
+    "name": "Marketing Funnels",
+    "normalizedName": "marketing funnels"
+  },
+  {
+    "id": "skill-media-monitoring",
+    "name": "Media Monitoring",
+    "normalizedName": "media monitoring"
+  },
+  {
+    "id": "skill-media-relations",
+    "name": "Media Relations",
+    "normalizedName": "media relations"
+  },
+  {
+    "id": "skill-medical-billing",
+    "name": "Medical Billing",
+    "normalizedName": "medical billing"
+  },
+  {
+    "id": "skill-medical-ethics",
+    "name": "Medical Ethics",
+    "normalizedName": "medical ethics"
+  },
+  {
+    "id": "skill-medical-terminology",
+    "name": "Medical Terminology",
+    "normalizedName": "medical terminology"
+  },
+  {
+    "id": "skill-medication-administration",
+    "name": "Medication Administration",
+    "normalizedName": "medication administration"
+  },
+  {
+    "id": "skill-message-queues",
+    "name": "Message Queues",
+    "normalizedName": "message queues"
+  },
+  {
+    "id": "skill-meta-ads",
+    "name": "Meta Ads",
+    "normalizedName": "meta ads"
+  },
+  {
+    "id": "skill-microservices",
+    "name": "Microservices",
+    "normalizedName": "microservices"
+  },
+  {
+    "id": "skill-mlops",
+    "name": "MLOps",
+    "normalizedName": "mlops"
+  },
+  {
+    "id": "skill-mobile-app-testing",
+    "name": "Mobile App Testing",
+    "normalizedName": "mobile app testing"
+  },
+  {
+    "id": "skill-model-evaluation",
+    "name": "Model Evaluation",
+    "normalizedName": "model evaluation"
+  },
+  {
+    "id": "skill-mongodb",
+    "name": "MongoDB",
+    "normalizedName": "mongodb"
+  },
+  {
+    "id": "skill-monitoring-and-observability",
+    "name": "Monitoring & Observability",
+    "normalizedName": "monitoring & observability"
+  },
+  {
+    "id": "skill-motion-graphics",
+    "name": "Motion Graphics",
+    "normalizedName": "motion graphics"
+  },
+  {
+    "id": "skill-mysql",
+    "name": "MySQL",
+    "normalizedName": "mysql"
+  },
+  {
+    "id": "skill-natural-language-processing",
+    "name": "Natural Language Processing",
+    "normalizedName": "natural language processing"
+  },
+  {
+    "id": "skill-negotiation",
+    "name": "Negotiation",
+    "normalizedName": "negotiation"
+  },
+  {
+    "id": "skill-nestjs",
+    "name": "NestJS",
+    "normalizedName": "nestjs"
+  },
+  {
+    "id": "skill-network-security",
+    "name": "Network Security",
+    "normalizedName": "network security"
+  },
+  {
+    "id": "skill-next-js",
+    "name": "Next.js",
+    "normalizedName": "next.js"
+  },
+  {
+    "id": "skill-nginx",
+    "name": "Nginx",
+    "normalizedName": "nginx"
+  },
+  {
+    "id": "skill-node-js",
+    "name": "Node.js",
+    "normalizedName": "node.js"
+  },
+  {
+    "id": "skill-numerical-reasoning",
+    "name": "Numerical Reasoning",
+    "normalizedName": "numerical reasoning"
+  },
+  {
+    "id": "skill-numpy",
+    "name": "NumPy",
+    "normalizedName": "numpy"
+  },
+  {
+    "id": "skill-object-oriented-programming",
+    "name": "Object-Oriented Programming",
+    "normalizedName": "object-oriented programming"
+  },
+  {
+    "id": "skill-off-page-seo",
+    "name": "Off-Page SEO",
+    "normalizedName": "off-page seo"
+  },
+  {
+    "id": "skill-on-page-seo",
+    "name": "On-Page SEO",
+    "normalizedName": "on-page seo"
+  },
+  {
+    "id": "skill-onboarding",
+    "name": "Onboarding",
+    "normalizedName": "onboarding"
+  },
+  {
+    "id": "skill-orm",
+    "name": "ORM",
+    "normalizedName": "orm"
+  },
+  {
+    "id": "skill-owasp-top-10",
+    "name": "OWASP Top 10",
+    "normalizedName": "owasp top 10"
+  },
+  {
+    "id": "skill-pandas",
+    "name": "Pandas",
+    "normalizedName": "pandas"
+  },
+  {
+    "id": "skill-patient-care",
+    "name": "Patient Care",
+    "normalizedName": "patient care"
+  },
+  {
+    "id": "skill-patient-education",
+    "name": "Patient Education",
+    "normalizedName": "patient education"
+  },
+  {
+    "id": "skill-pattern-recognition",
+    "name": "Pattern Recognition",
+    "normalizedName": "pattern recognition"
+  },
+  {
+    "id": "skill-payroll-processing",
+    "name": "Payroll Processing",
+    "normalizedName": "payroll processing"
+  },
+  {
+    "id": "skill-penetration-testing",
+    "name": "Penetration Testing",
+    "normalizedName": "penetration testing"
+  },
+  {
+    "id": "skill-performance-management",
+    "name": "Performance Management",
+    "normalizedName": "performance management"
+  },
+  {
+    "id": "skill-performance-testing",
+    "name": "Performance Testing",
+    "normalizedName": "performance testing"
+  },
+  {
+    "id": "skill-persona-development",
+    "name": "Persona Development",
+    "normalizedName": "persona development"
+  },
+  {
+    "id": "skill-pharmacology",
+    "name": "Pharmacology",
+    "normalizedName": "pharmacology"
+  },
+  {
+    "id": "skill-php",
+    "name": "PHP",
+    "normalizedName": "php"
+  },
+  {
+    "id": "skill-physiology",
+    "name": "Physiology",
+    "normalizedName": "physiology"
+  },
+  {
+    "id": "skill-pipeline-management",
+    "name": "Pipeline Management",
+    "normalizedName": "pipeline management"
+  },
+  {
+    "id": "skill-playwright",
+    "name": "Playwright",
+    "normalizedName": "playwright"
+  },
+  {
+    "id": "skill-postgresql",
+    "name": "PostgreSQL",
+    "normalizedName": "postgresql"
+  },
+  {
+    "id": "skill-power-bi",
+    "name": "Power BI",
+    "normalizedName": "power bi"
+  },
+  {
+    "id": "skill-ppc",
+    "name": "PPC",
+    "normalizedName": "ppc"
+  },
+  {
+    "id": "skill-presentation-skills",
+    "name": "Presentation Skills",
+    "normalizedName": "presentation skills"
+  },
+  {
+    "id": "skill-press-releases",
+    "name": "Press Releases",
+    "normalizedName": "press releases"
+  },
+  {
+    "id": "skill-prisma",
+    "name": "Prisma",
+    "normalizedName": "prisma"
+  },
+  {
+    "id": "skill-problem-solving",
+    "name": "Problem Solving",
+    "normalizedName": "problem solving"
+  },
+  {
+    "id": "skill-process-mapping",
+    "name": "Process Mapping",
+    "normalizedName": "process mapping"
+  },
+  {
+    "id": "skill-procurement",
+    "name": "Procurement",
+    "normalizedName": "procurement"
+  },
+  {
+    "id": "skill-product-design",
+    "name": "Product Design",
+    "normalizedName": "product design"
+  },
+  {
+    "id": "skill-product-marketing",
+    "name": "Product Marketing",
+    "normalizedName": "product marketing"
+  },
+  {
+    "id": "skill-progressive-web-apps",
+    "name": "Progressive Web Apps",
+    "normalizedName": "progressive web apps"
+  },
+  {
+    "id": "skill-project-management",
+    "name": "Project Management",
+    "normalizedName": "project management"
+  },
+  {
+    "id": "skill-prompt-engineering",
+    "name": "Prompt Engineering",
+    "normalizedName": "prompt engineering"
+  },
+  {
+    "id": "skill-proofreading",
+    "name": "Proofreading",
+    "normalizedName": "proofreading"
+  },
+  {
+    "id": "skill-prototyping",
+    "name": "Prototyping",
+    "normalizedName": "prototyping"
+  },
+  {
+    "id": "skill-public-health",
+    "name": "Public Health",
+    "normalizedName": "public health"
+  },
+  {
+    "id": "skill-pytest",
+    "name": "PyTest",
+    "normalizedName": "pytest"
+  },
+  {
+    "id": "skill-python",
+    "name": "Python",
+    "normalizedName": "python"
+  },
+  {
+    "id": "skill-pytorch",
+    "name": "PyTorch",
+    "normalizedName": "pytorch"
+  },
+  {
+    "id": "skill-quantitative-ability",
+    "name": "Quantitative Ability",
+    "normalizedName": "quantitative ability"
+  },
+  {
+    "id": "skill-query-optimization",
+    "name": "Query Optimization",
+    "normalizedName": "query optimization"
+  },
+  {
+    "id": "skill-quickbooks",
+    "name": "QuickBooks",
+    "normalizedName": "quickbooks"
+  },
+  {
+    "id": "skill-rag",
+    "name": "RAG",
+    "normalizedName": "rag"
+  },
+  {
+    "id": "skill-react",
+    "name": "React",
+    "normalizedName": "react"
+  },
+  {
+    "id": "skill-react-native",
+    "name": "React Native",
+    "normalizedName": "react native"
+  },
+  {
+    "id": "skill-recruitment",
+    "name": "Recruitment",
+    "normalizedName": "recruitment"
+  },
+  {
+    "id": "skill-recursion",
+    "name": "Recursion",
+    "normalizedName": "recursion"
+  },
+  {
+    "id": "skill-redis",
+    "name": "Redis",
+    "normalizedName": "redis"
+  },
+  {
+    "id": "skill-redux",
+    "name": "Redux",
+    "normalizedName": "redux"
+  },
+  {
+    "id": "skill-regression-testing",
+    "name": "Regression Testing",
+    "normalizedName": "regression testing"
+  },
+  {
+    "id": "skill-requirements-gathering",
+    "name": "Requirements Gathering",
+    "normalizedName": "requirements gathering"
+  },
+  {
+    "id": "skill-resource-planning",
+    "name": "Resource Planning",
+    "normalizedName": "resource planning"
+  },
+  {
+    "id": "skill-responsive-design",
+    "name": "Responsive Design",
+    "normalizedName": "responsive design"
+  },
+  {
+    "id": "skill-rest-apis",
+    "name": "REST APIs",
+    "normalizedName": "rest apis"
+  },
+  {
+    "id": "skill-revenue-cycle-management",
+    "name": "Revenue Cycle Management",
+    "normalizedName": "revenue cycle management"
+  },
+  {
+    "id": "skill-risk-management",
+    "name": "Risk Management",
+    "normalizedName": "risk management"
+  },
+  {
+    "id": "skill-risk-planning",
+    "name": "Risk Planning",
+    "normalizedName": "risk planning"
+  },
+  {
+    "id": "skill-ruby",
+    "name": "Ruby",
+    "normalizedName": "ruby"
+  },
+  {
+    "id": "skill-ruby-on-rails",
+    "name": "Ruby on Rails",
+    "normalizedName": "ruby on rails"
+  },
+  {
+    "id": "skill-rust",
+    "name": "Rust",
+    "normalizedName": "rust"
+  },
+  {
+    "id": "skill-sales-forecasting",
+    "name": "Sales Forecasting",
+    "normalizedName": "sales forecasting"
+  },
+  {
+    "id": "skill-sales-prospecting",
+    "name": "Sales Prospecting",
+    "normalizedName": "sales prospecting"
+  },
+  {
+    "id": "skill-salesforce",
+    "name": "Salesforce",
+    "normalizedName": "salesforce"
+  },
+  {
+    "id": "skill-sap-fico",
+    "name": "SAP FICO",
+    "normalizedName": "sap fico"
+  },
+  {
+    "id": "skill-sass",
+    "name": "Sass",
+    "normalizedName": "sass"
+  },
+  {
+    "id": "skill-scikit-learn",
+    "name": "scikit-learn",
+    "normalizedName": "scikit-learn"
+  },
+  {
+    "id": "skill-scorm",
+    "name": "SCORM",
+    "normalizedName": "scorm"
+  },
+  {
+    "id": "skill-scriptwriting",
+    "name": "Scriptwriting",
+    "normalizedName": "scriptwriting"
+  },
+  {
+    "id": "skill-scrum",
+    "name": "Scrum",
+    "normalizedName": "scrum"
+  },
+  {
+    "id": "skill-security-compliance",
+    "name": "Security Compliance",
+    "normalizedName": "security compliance"
+  },
+  {
+    "id": "skill-selenium",
+    "name": "Selenium",
+    "normalizedName": "selenium"
+  },
+  {
+    "id": "skill-semrush",
+    "name": "SEMrush",
+    "normalizedName": "semrush"
+  },
+  {
+    "id": "skill-seo",
+    "name": "SEO",
+    "normalizedName": "seo"
+  },
+  {
+    "id": "skill-seo-writing",
+    "name": "SEO Writing",
+    "normalizedName": "seo writing"
+  },
+  {
+    "id": "skill-serverless",
+    "name": "Serverless",
+    "normalizedName": "serverless"
+  },
+  {
+    "id": "skill-siem",
+    "name": "SIEM",
+    "normalizedName": "siem"
+  },
+  {
+    "id": "skill-site-reliability-engineering",
+    "name": "Site Reliability Engineering",
+    "normalizedName": "site reliability engineering"
+  },
+  {
+    "id": "skill-six-sigma",
+    "name": "Six Sigma",
+    "normalizedName": "six sigma"
+  },
+  {
+    "id": "skill-sla-management",
+    "name": "SLA Management",
+    "normalizedName": "sla management"
+  },
+  {
+    "id": "skill-snowflake",
+    "name": "Snowflake",
+    "normalizedName": "snowflake"
+  },
+  {
+    "id": "skill-social-media-advertising",
+    "name": "Social Media Advertising",
+    "normalizedName": "social media advertising"
+  },
+  {
+    "id": "skill-social-media-marketing",
+    "name": "Social Media Marketing",
+    "normalizedName": "social media marketing"
+  },
+  {
+    "id": "skill-solidity",
+    "name": "Solidity",
+    "normalizedName": "solidity"
+  },
+  {
+    "id": "skill-sop-development",
+    "name": "SOP Development",
+    "normalizedName": "sop development"
+  },
+  {
+    "id": "skill-sourcing",
+    "name": "Sourcing",
+    "normalizedName": "sourcing"
+  },
+  {
+    "id": "skill-spatial-reasoning",
+    "name": "Spatial Reasoning",
+    "normalizedName": "spatial reasoning"
+  },
+  {
+    "id": "skill-spring-boot",
+    "name": "Spring Boot",
+    "normalizedName": "spring boot"
+  },
+  {
+    "id": "skill-sql",
+    "name": "SQL",
+    "normalizedName": "sql"
+  },
+  {
+    "id": "skill-sql-reporting",
+    "name": "SQL Reporting",
+    "normalizedName": "sql reporting"
+  },
+  {
+    "id": "skill-stakeholder-communication",
+    "name": "Stakeholder Communication",
+    "normalizedName": "stakeholder communication"
+  },
+  {
+    "id": "skill-stakeholder-management",
+    "name": "Stakeholder Management",
+    "normalizedName": "stakeholder management"
+  },
+  {
+    "id": "skill-statistics",
+    "name": "Statistics",
+    "normalizedName": "statistics"
+  },
+  {
+    "id": "skill-storytelling",
+    "name": "Storytelling",
+    "normalizedName": "storytelling"
+  },
+  {
+    "id": "skill-student-engagement",
+    "name": "Student Engagement",
+    "normalizedName": "student engagement"
+  },
+  {
+    "id": "skill-supply-chain-management",
+    "name": "Supply Chain Management",
+    "normalizedName": "supply chain management"
+  },
+  {
+    "id": "skill-svelte",
+    "name": "Svelte",
+    "normalizedName": "svelte"
+  },
+  {
+    "id": "skill-swift",
+    "name": "Swift",
+    "normalizedName": "swift"
+  },
+  {
+    "id": "skill-system-design",
+    "name": "System Design",
+    "normalizedName": "system design"
+  },
+  {
+    "id": "skill-tableau",
+    "name": "Tableau",
+    "normalizedName": "tableau"
+  },
+  {
+    "id": "skill-tailwind-css",
+    "name": "Tailwind CSS",
+    "normalizedName": "tailwind css"
+  },
+  {
+    "id": "skill-talent-acquisition",
+    "name": "Talent Acquisition",
+    "normalizedName": "talent acquisition"
+  },
+  {
+    "id": "skill-tally",
+    "name": "Tally",
+    "normalizedName": "tally"
+  },
+  {
+    "id": "skill-taxation",
+    "name": "Taxation",
+    "normalizedName": "taxation"
+  },
+  {
+    "id": "skill-technical-seo",
+    "name": "Technical SEO",
+    "normalizedName": "technical seo"
+  },
+  {
+    "id": "skill-technical-writing",
+    "name": "Technical Writing",
+    "normalizedName": "technical writing"
+  },
+  {
+    "id": "skill-tensorflow",
+    "name": "TensorFlow",
+    "normalizedName": "tensorflow"
+  },
+  {
+    "id": "skill-terraform",
+    "name": "Terraform",
+    "normalizedName": "terraform"
+  },
+  {
+    "id": "skill-test-automation",
+    "name": "Test Automation",
+    "normalizedName": "test automation"
+  },
+  {
+    "id": "skill-test-case-design",
+    "name": "Test Case Design",
+    "normalizedName": "test case design"
+  },
+  {
+    "id": "skill-threat-modeling",
+    "name": "Threat Modeling",
+    "normalizedName": "threat modeling"
+  },
+  {
+    "id": "skill-ticketing-systems",
+    "name": "Ticketing Systems",
+    "normalizedName": "ticketing systems"
+  },
+  {
+    "id": "skill-triage",
+    "name": "Triage",
+    "normalizedName": "triage"
+  },
+  {
+    "id": "skill-troubleshooting",
+    "name": "Troubleshooting",
+    "normalizedName": "troubleshooting"
+  },
+  {
+    "id": "skill-typescript",
+    "name": "TypeScript",
+    "normalizedName": "typescript"
+  },
+  {
+    "id": "skill-typography",
+    "name": "Typography",
+    "normalizedName": "typography"
+  },
+  {
+    "id": "skill-ui-design",
+    "name": "UI Design",
+    "normalizedName": "ui design"
+  },
+  {
+    "id": "skill-upselling-cross-selling",
+    "name": "Upselling & Cross-Selling",
+    "normalizedName": "upselling & cross-selling"
+  },
+  {
+    "id": "skill-usability-testing",
+    "name": "Usability Testing",
+    "normalizedName": "usability testing"
+  },
+  {
+    "id": "skill-user-research",
+    "name": "User Research",
+    "normalizedName": "user research"
+  },
+  {
+    "id": "skill-user-stories",
+    "name": "User Stories",
+    "normalizedName": "user stories"
+  },
+  {
+    "id": "skill-ux-design",
+    "name": "UX Design",
+    "normalizedName": "ux design"
+  },
+  {
+    "id": "skill-valuation",
+    "name": "Valuation",
+    "normalizedName": "valuation"
+  },
+  {
+    "id": "skill-variance-analysis",
+    "name": "Variance Analysis",
+    "normalizedName": "variance analysis"
+  },
+  {
+    "id": "skill-vendor-management",
+    "name": "Vendor Management",
+    "normalizedName": "vendor management"
+  },
+  {
+    "id": "skill-verbal-ability",
+    "name": "Verbal Ability",
+    "normalizedName": "verbal ability"
+  },
+  {
+    "id": "skill-vital-signs-monitoring",
+    "name": "Vital Signs Monitoring",
+    "normalizedName": "vital signs monitoring"
+  },
+  {
+    "id": "skill-vue-js",
+    "name": "Vue.js",
+    "normalizedName": "vue.js"
+  },
+  {
+    "id": "skill-vulnerability-assessment",
+    "name": "Vulnerability Assessment",
+    "normalizedName": "vulnerability assessment"
+  },
+  {
+    "id": "skill-web-accessibility",
+    "name": "Web Accessibility",
+    "normalizedName": "web accessibility"
+  },
+  {
+    "id": "skill-web-performance-optimization",
+    "name": "Web Performance Optimization",
+    "normalizedName": "web performance optimization"
+  },
+  {
+    "id": "skill-websockets",
+    "name": "WebSockets",
+    "normalizedName": "websockets"
+  },
+  {
+    "id": "skill-wireframing",
+    "name": "Wireframing",
+    "normalizedName": "wireframing"
+  },
+  {
+    "id": "skill-workday",
+    "name": "Workday",
+    "normalizedName": "workday"
+  },
+  {
+    "id": "skill-workforce-planning",
+    "name": "Workforce Planning",
+    "normalizedName": "workforce planning"
+  },
+  {
+    "id": "skill-zendesk",
+    "name": "Zendesk",
+    "normalizedName": "zendesk"
+  }
+]

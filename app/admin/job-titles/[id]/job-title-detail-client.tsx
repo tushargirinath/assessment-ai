@@ -19,9 +19,11 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { JobTitleSkillsTab } from "@/components/admin/JobTitleSkillsTab";
 import { useToast } from "@/components/admin/Toast";
 import { FLOW_LABELS, JOB_TITLE_FLOW_DESCRIPTIONS } from "@/lib/labels";
 import type { AdminPermissionsSummary } from "@/lib/admin/permissions";
+import type { AdminJobTitleSkillsResult } from "@/lib/admin/dto/skills";
 import type {
   AdminJobTitleAuditEntryDTO,
   AdminJobTitleDTO,
@@ -59,6 +61,7 @@ export interface JobTitleDetailClientProps {
   initialReadiness: AdminJobTitleReadinessDTO;
   initialImpact: AdminJobTitleImpactDTO;
   initialAudit: AdminJobTitleAuditEntryDTO[];
+  initialSkills: AdminJobTitleSkillsResult;
   permissions: AdminPermissionsSummary;
   adminUserId: string;
 }
@@ -70,6 +73,7 @@ export function JobTitleDetailClient({
   initialReadiness,
   initialImpact,
   initialAudit,
+  initialSkills,
   permissions,
   adminUserId,
 }: JobTitleDetailClientProps) {
@@ -556,15 +560,13 @@ export function JobTitleDetailClient({
       )}
 
       {activeTab === "skills" && (
-        <div className="rounded-card border border-border bg-white p-6 shadow-card space-y-2">
-          <h2 className="text-sm font-semibold text-text">Assigned skills</h2>
-          <p className="text-sm text-text-muted">
-            Assigned skills count: <strong className="text-text">{impact.skillsCount}</strong>
-          </p>
-          <p className="pt-2 text-xs text-text-muted">
-            Managed in a later step.
-          </p>
-        </div>
+        <JobTitleSkillsTab
+          jobTitleId={jobTitle.id}
+          jobTitlePublishStatus={jobTitle.publishStatus}
+          initialSkills={initialSkills}
+          canEdit={canEdit && jobTitle.active}
+          onJobTitleUpdated={() => void reload()}
+        />
       )}
 
       {activeTab === "questions" && (

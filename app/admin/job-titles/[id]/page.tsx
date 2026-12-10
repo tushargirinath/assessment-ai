@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getPermissionsSummary } from "@/lib/admin/permissions";
 import { getJobTitleDetail } from "@/lib/admin/services/jobTitles";
+import { getJobTitleSkills } from "@/lib/admin/services/jobTitleSkills";
 import { AdminApiError } from "@/lib/admin/api";
 import { JobTitleDetailClient } from "./job-title-detail-client";
 
@@ -25,12 +26,15 @@ export default async function AdminJobTitleDetailPage({
     throw err;
   }
 
+  const initialSkills = await getJobTitleSkills(admin, id);
+
   return (
     <JobTitleDetailClient
       initialJobTitle={detail.jobTitle}
       initialReadiness={detail.readiness}
       initialImpact={detail.impact}
       initialAudit={detail.audit}
+      initialSkills={initialSkills}
       permissions={getPermissionsSummary(admin.role)}
       adminUserId={admin.userId}
     />

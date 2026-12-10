@@ -17,15 +17,20 @@ const prisma = new PrismaClient();
 
 async function main() {
   console.log("=== 1. Seed Catalog Regression Check ===");
-  const categories = await getLiveCategories(prisma);
-  const totalAreas = categories.reduce((sum, c) => sum + c.areasOfInterest.length, 0);
+  const allLiveCategories = await getLiveCategories(prisma);
+  const categories = allLiveCategories.filter((c) => c.created_by === null);
+  const totalAreas = categories.reduce(
+    (sum, c) =>
+      sum + c.areasOfInterest.filter((a) => a.created_by === null).length,
+    0
+  );
 
   let totalJobTitles = 0;
   for (const cat of categories) {
-    for (const area of cat.areasOfInterest) {
+    for (const area of cat.areasOfInterest.filter((a) => a.created_by === null)) {
       const areaDetail = await getLiveAreaBySlug(area.slug, prisma);
       assert(areaDetail, `Expected live area detail for ${area.slug}`);
-      totalJobTitles += areaDetail.jobTitles.length;
+      totalJobTitles += areaDetail.jobTitles.filter((j) => j.created_by === null).length;
     }
   }
 

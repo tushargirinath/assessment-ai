@@ -458,7 +458,7 @@ async function main() {
   };
 
   const areas = await prisma.areaOfInterest.findMany({
-    where: { name: { in: Object.keys(expectedGeneral) } },
+    where: { created_by: null, name: { in: Object.keys(expectedGeneral) } },
   });
 
   const mismatches: string[] = [];
@@ -490,15 +490,15 @@ async function main() {
   });
 
   const liveMcqCount = await prisma.question.count({
-    where: { publish_status: "LIVE", active: true },
+    where: { created_by: null, publish_status: "LIVE", active: true },
   });
   const liveCodingCount = await prisma.codingQuestion.count({
-    where: { publish_status: "LIVE", active: true },
+    where: { created_by: null, publish_status: "LIVE", active: true },
   });
   checks.push({
-    name: "Total LIVE MCQ (556) and LIVE Coding (51) counts match",
+    name: "Seed LIVE MCQ (556) and LIVE Coding (51) counts match",
     passed: liveMcqCount === 556 && liveCodingCount === 51,
-    detail: `LIVE MCQ=${liveMcqCount}, LIVE Coding=${liveCodingCount}`,
+    detail: `Seed LIVE MCQ=${liveMcqCount}, Seed LIVE Coding=${liveCodingCount}`,
   });
 
   let failed = false;
