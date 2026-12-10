@@ -108,6 +108,7 @@ def generate_structured(
     max_retries_per_model: int = 2,
     timeout: float = 35.0,
     client: Optional[OpenAI] = None,
+    max_tokens: Optional[int] = None,
 ) -> T:
     """
     Robust structured output generation for free-tier LLM models (stateless).
@@ -162,22 +163,28 @@ def generate_structured(
             try:
                 _increment_llm_request_count()
                 try:
-                    response = client.chat.completions.create(
-                        model=current_model,
-                        messages=messages,
-                        response_format={"type": "json_object"},
-                        temperature=0.1,
-                    )
+                    kwargs: dict[str, Any] = {
+                        "model": current_model,
+                        "messages": messages,
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.1,
+                    }
+                    if max_tokens is not None:
+                        kwargs["max_tokens"] = max_tokens
+                    response = client.chat.completions.create(**kwargs)
                 except RateLimitError:
                     raise
                 except Exception:
                     # Model might not support response_format={"type": "json_object"}
                     _increment_llm_request_count()
-                    response = client.chat.completions.create(
-                        model=current_model,
-                        messages=messages,
-                        temperature=0.1,
-                    )
+                    fallback_kwargs: dict[str, Any] = {
+                        "model": current_model,
+                        "messages": messages,
+                        "temperature": 0.1,
+                    }
+                    if max_tokens is not None:
+                        fallback_kwargs["max_tokens"] = max_tokens
+                    response = client.chat.completions.create(**fallback_kwargs)
 
                 raw_content = response.choices[0].message.content or "{}"
                 repaired_json = repair_json_string(raw_content)

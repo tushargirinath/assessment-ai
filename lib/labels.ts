@@ -56,6 +56,17 @@ export const JD_SOURCE_LABELS: Record<string, string> = {
   PASTED: "Pasted by you",
 };
 
+export const EXPERIENCE_BAND_LABELS: Record<"0-2" | "2-5" | "5+", string> = {
+  "0-2": "0 to 2 years",
+  "2-5": "2 to 5 years",
+  "5+": "5+ years",
+};
+
+export const ADMIN_JD_ORIGIN_LABELS: Record<"MANUAL" | "AI", string> = {
+  MANUAL: "Written by hand",
+  AI: "AI-assisted",
+};
+
 export const MODE_LABELS: Record<AssessmentMode, string> = {
   MCQ: "Multiple choice",
   CODING: "Coding",

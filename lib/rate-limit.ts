@@ -128,3 +128,16 @@ export async function checkAdminWriteRateLimit(userId: string): Promise<{
     maxWrites
   );
 }
+
+export async function checkAdminAiRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  return checkAndRecordRateLimit(
+    userId,
+    "admin_ai",
+    CODING_WINDOW_DURATION_MS,
+    10
+  );
+}

@@ -19,10 +19,12 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { JobTitleJdsTab } from "@/components/admin/JobTitleJdsTab";
 import { JobTitleSkillsTab } from "@/components/admin/JobTitleSkillsTab";
 import { useToast } from "@/components/admin/Toast";
 import { FLOW_LABELS, JOB_TITLE_FLOW_DESCRIPTIONS } from "@/lib/labels";
 import type { AdminPermissionsSummary } from "@/lib/admin/permissions";
+import type { AdminJobDescriptionListGroup } from "@/lib/admin/dto/jobDescriptions";
 import type { AdminJobTitleSkillsResult } from "@/lib/admin/dto/skills";
 import type {
   AdminJobTitleAuditEntryDTO,
@@ -62,6 +64,7 @@ export interface JobTitleDetailClientProps {
   initialImpact: AdminJobTitleImpactDTO;
   initialAudit: AdminJobTitleAuditEntryDTO[];
   initialSkills: AdminJobTitleSkillsResult;
+  initialJdGroups: AdminJobDescriptionListGroup[];
   permissions: AdminPermissionsSummary;
   adminUserId: string;
 }
@@ -74,6 +77,7 @@ export function JobTitleDetailClient({
   initialImpact,
   initialAudit,
   initialSkills,
+  initialJdGroups,
   permissions,
   adminUserId,
 }: JobTitleDetailClientProps) {
@@ -544,19 +548,11 @@ export function JobTitleDetailClient({
       )}
 
       {activeTab === "jds" && (
-        <div className="rounded-card border border-border bg-white p-6 shadow-card space-y-2">
-          <h2 className="text-sm font-semibold text-text">Job descriptions</h2>
-          <p className="text-sm text-text-muted">
-            Library job descriptions: <strong className="text-text">{impact.libraryJdsCount}</strong>
-          </p>
-          <p className="text-sm text-text-muted">
-            Candidate-created job descriptions:{" "}
-            <strong className="text-text">{impact.candidateJdsCount}</strong>
-          </p>
-          <p className="pt-2 text-xs text-text-muted">
-            Managed in a later step.
-          </p>
-        </div>
+        <JobTitleJdsTab
+          jobTitleId={jobTitle.id}
+          initialGroups={initialJdGroups}
+          permissions={permissions}
+        />
       )}
 
       {activeTab === "skills" && (

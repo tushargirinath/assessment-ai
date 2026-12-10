@@ -88,6 +88,26 @@ const ExtractSkillsResponseSchema = z.object({
   llmRequestsMade: z.number().int().nonnegative().optional(),
 });
 
+const AdminAnalyzeSkillsResponseSchema = z.object({
+  matchedSkillIds: z.array(z.string()),
+  proposed: z.array(
+    z.object({
+      name: z.string(),
+      reason: z.string(),
+    })
+  ),
+  llmRequestsMade: z.number().int().nonnegative().optional(),
+});
+
+export class AdminAiCallError extends AiServiceError {
+  llmRequestsMade?: number;
+  constructor(message: string, statusCode: number = 500, llmRequestsMade?: number) {
+    super(message, statusCode);
+    this.name = "AdminAiCallError";
+    this.llmRequestsMade = llmRequestsMade;
+  }
+}
+
 export const GeneratedOptionSchema = z.object({
   text: z.string().min(1),
   isCorrect: z.boolean(),
@@ -381,3 +401,112 @@ export const aiClient = {
     }
   },
 };
+
+async function postAdminAiService<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  timeoutMs = 55_000
+): Promise<T> {
+  const baseUrl = getAiServiceUrl();
+  const secret = getAiServiceSecret();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-AI-Secret": secret,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err: unknown) {
+    clearTimeout(timeout);
+    const isAbort =
+      err instanceof Error && err.name === "AbortError";
+    throw new AdminAiCallError(
+      isAbort
+        ? "The AI service timed out. Please try again."
+        : "Unable to reach the AI service right now.",
+      503
+    );
+  }
+  clearTimeout(timeout);
+
+  const headerReqsRaw = res.headers.get("X-LLM-Requests-Made");
+  const headerReqs =
+    headerReqsRaw && /^\d+$/.test(headerReqsRaw)
+      ? parseInt(headerReqsRaw, 10)
+      : undefined;
+
+  if (!res.ok) {
+    throw new AdminAiCallError(
+      mapSafeAiErrorMessage(res.status),
+      res.status >= 500 ? 502 : res.status,
+      headerReqs
+    );
+  }
+
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch {
+    throw new AdminAiCallError(
+      "The AI service returned an invalid response. Please try again.",
+      502,
+      headerReqs
+    );
+  }
+
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    throw new AdminAiCallError(
+      "The AI service returned an unexpected response format. Please try again.",
+      502,
+      headerReqs
+    );
+  }
+  return parsed.data;
+}
+
+export async function adminGenerateJd(params: {
+  jobTitle: string;
+  area: string;
+  experienceLevel: "JUNIOR" | "MID" | "SENIOR";
+}): Promise<{ title: string; content: string; llmRequestsMade: number }> {
+  const data = await postAdminAiService(
+    "/v1/jd/generate",
+    params,
+    GenerateJdResponseSchema
+  );
+  return {
+    title: data.title,
+    content: data.content,
+    llmRequestsMade: data.llmRequestsMade ?? 1,
+  };
+}
+
+export async function adminAnalyzeSkills(params: {
+  jdText: string;
+  candidateSkills: Array<{ id: string; name: string }>;
+  maxProposals: number;
+}): Promise<{
+  matchedSkillIds: string[];
+  proposed: Array<{ name: string; reason: string }>;
+  llmRequestsMade: number;
+}> {
+  const data = await postAdminAiService(
+    "/v1/admin/skills/analyze",
+    params,
+    AdminAnalyzeSkillsResponseSchema
+  );
+  return {
+    matchedSkillIds: data.matchedSkillIds,
+    proposed: data.proposed,
+    llmRequestsMade: data.llmRequestsMade ?? 1,
+  };
+}

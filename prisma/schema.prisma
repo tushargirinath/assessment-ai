@@ -294,13 +294,14 @@ model JobTitle {
 }
 
 model Profile {
-  id                  String                @id
-  email               String
-  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  admins              admins?
-  assessments         Assessment[]
-  userAnswers         UserAnswer[]
-  userQuestionHistory UserQuestionHistory[]
+  id                   String                 @id
+  email                String
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  admin_ai_daily_usage admin_ai_daily_usage[]
+  admins               admins?
+  assessments          Assessment[]
+  userAnswers          UserAnswer[]
+  userQuestionHistory  UserQuestionHistory[]
 
   @@map("profiles")
 }
@@ -510,4 +511,15 @@ model question_job_titles {
 
   @@id([question_id, job_title_id])
   @@index([job_title_id], map: "idx_question_job_titles_job_title")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model admin_ai_daily_usage {
+  date_utc      DateTime @db.Date
+  admin_user_id String
+  requests      Int      @default(0)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+  profiles      Profile  @relation(fields: [admin_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([date_utc, admin_user_id])
 }
