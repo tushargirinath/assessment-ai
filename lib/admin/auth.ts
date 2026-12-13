@@ -3,6 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import {
+  getVerifiedAdminMfaState,
+  isAdminMfaRequired,
+  sanitizeAdminRedirectTo,
+} from "@/lib/admin/mfa";
 
 export type AdminRole = "ADMIN_ADD_ONLY" | "ADMIN_FULL";
 
@@ -65,12 +70,27 @@ export const getAdmin = cache(async (): Promise<AdminUser | null> => {
   };
 });
 
+export interface RequireAdminOptions {
+  redirectTo?: string;
+  allowAal1?: boolean;
+}
+
 /**
  * Server Component / Layout guard:
  * - If not signed in, redirects to /login?redirectTo=...
  * - If signed in but not an active admin, calls notFound() so /admin existence is not revealed.
+ * - When ADMIN_REQUIRE_MFA=1 and !allowAal1, enforces server-verified aal2.
  */
-export async function requireAdmin(redirectTo: string = "/admin"): Promise<AdminUser> {
+export async function requireAdmin(
+  redirectToOrOptions: string | RequireAdminOptions = "/admin",
+  maybeOptions?: RequireAdminOptions
+): Promise<AdminUser> {
+  const opts =
+    typeof redirectToOrOptions === "string"
+      ? { ...maybeOptions, redirectTo: redirectToOrOptions }
+      : redirectToOrOptions;
+  const redirectTo = opts.redirectTo ?? "/admin";
+
   const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
@@ -81,14 +101,28 @@ export async function requireAdmin(redirectTo: string = "/admin"): Promise<Admin
     notFound();
   }
 
+  if (isAdminMfaRequired() && !opts.allowAal1) {
+    const mfa = await getVerifiedAdminMfaState();
+    if (mfa.aal !== "aal2") {
+      const safeTarget = sanitizeAdminRedirectTo(redirectTo);
+      if (!mfa.hasVerifiedFactor) {
+        redirect(`/admin/security/setup?redirectTo=${encodeURIComponent(safeTarget)}`);
+      }
+      redirect(`/admin/security/verify?redirectTo=${encodeURIComponent(safeTarget)}`);
+    }
+  }
+
   return admin;
 }
 
 /**
  * Server Component / Layout guard requiring ADMIN_FULL.
  */
-export async function requireFullAdmin(redirectTo: string = "/admin"): Promise<AdminUser> {
-  const admin = await requireAdmin(redirectTo);
+export async function requireFullAdmin(
+  redirectToOrOptions: string | RequireAdminOptions = "/admin",
+  maybeOptions?: RequireAdminOptions
+): Promise<AdminUser> {
+  const admin = await requireAdmin(redirectToOrOptions, maybeOptions);
   if (admin.role !== "ADMIN_FULL") {
     notFound();
   }
@@ -98,7 +132,10 @@ export async function requireFullAdmin(redirectTo: string = "/admin"): Promise<A
 /**
  * Route Handler guard returning either an authorized AdminUser or a generic 401/403 JSON response.
  */
-export async function requireAdminApi(minRole?: AdminRole): Promise<AdminApiAuthResult> {
+export async function requireAdminApi(
+  minRole?: AdminRole,
+  options?: { allowAal1?: boolean }
+): Promise<AdminApiAuthResult> {
   const user = await getCurrentUser();
   if (!user) {
     return {
@@ -120,6 +157,22 @@ export async function requireAdminApi(minRole?: AdminRole): Promise<AdminApiAuth
       ok: false,
       response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     };
+  }
+
+  if (isAdminMfaRequired() && !options?.allowAal1) {
+    const mfa = await getVerifiedAdminMfaState();
+    if (mfa.aal !== "aal2") {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            error: "Two-step verification required",
+            code: mfa.hasVerifiedFactor ? "MFA_REQUIRED" : "MFA_SETUP_REQUIRED",
+          },
+          { status: 401 }
+        ),
+      };
+    }
   }
 
   return { ok: true, admin };

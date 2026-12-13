@@ -8,6 +8,9 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 export interface AdminRouteOptions<TBody = unknown> {
   minRole?: AdminRole;
   schema?: z.ZodType<TBody, z.ZodTypeDef, unknown>;
+  contentType?: "json" | "multipart";
+  maxBodyBytes?: number;
+  allowAal1?: boolean;
 }
 
 export interface AdminRouteContext<TBody = unknown, TParams = Record<string, string>> {
@@ -99,7 +102,9 @@ export function adminRoute<TBody = unknown, TParams = Record<string, string>>(
     routeContext?: { params: Promise<TParams> }
   ): Promise<NextResponse> => {
     try {
-      const auth = await requireAdminApi(options.minRole);
+      const auth = await requireAdminApi(options.minRole, {
+        allowAal1: options.allowAal1,
+      });
       if (!auth.ok) {
         return auth.response;
       }
@@ -115,13 +120,34 @@ export function adminRoute<TBody = unknown, TParams = Record<string, string>>(
         const contentLength = Number(request.headers.get("content-length") || "0");
         const hasTransferEncoding = Boolean(request.headers.get("transfer-encoding"));
         const contentType = request.headers.get("content-type") || "";
-        const expectsBody = contentLength > 0 || hasTransferEncoding || Boolean(options.schema);
+        const expectedMode = options.contentType ?? "json";
 
-        if (expectsBody && !contentType.toLowerCase().includes("application/json")) {
-          return NextResponse.json(
-            { error: "Content-Type must be application/json" },
-            { status: 400 }
-          );
+        if (expectedMode === "multipart") {
+          if (!contentType.toLowerCase().includes("multipart/form-data")) {
+            return NextResponse.json(
+              { error: "Content-Type must be multipart/form-data" },
+              { status: 400 }
+            );
+          }
+          if (
+            options.maxBodyBytes &&
+            Number.isFinite(contentLength) &&
+            contentLength > options.maxBodyBytes
+          ) {
+            return NextResponse.json(
+              { error: "Uploaded file exceeds maximum allowed size" },
+              { status: 413 }
+            );
+          }
+        } else {
+          const expectsBody = contentLength > 0 || hasTransferEncoding || Boolean(options.schema);
+
+          if (expectsBody && !contentType.toLowerCase().includes("application/json")) {
+            return NextResponse.json(
+              { error: "Content-Type must be application/json" },
+              { status: 400 }
+            );
+          }
         }
 
         const rateCheck = await checkAdminWriteRateLimit(auth.admin.userId);
@@ -132,7 +158,7 @@ export function adminRoute<TBody = unknown, TParams = Record<string, string>>(
           );
         }
 
-        if (options.schema) {
+        if (options.schema && (options.contentType ?? "json") === "json") {
           let rawJson: unknown;
           try {
             rawJson = await request.json();

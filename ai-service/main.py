@@ -115,6 +115,11 @@ class AdminSkillsAnalyzeRequest(BaseModel):
     maxProposals: int = Field(10, ge=0, le=10)
 
 
+class RawAdminProposedSkill(BaseModel):
+    name: str
+    reason: str = ""
+
+
 class AdminProposedSkill(BaseModel):
     name: str = Field(..., min_length=2, max_length=60)
     reason: str = Field(..., min_length=2, max_length=200)
@@ -122,7 +127,7 @@ class AdminProposedSkill(BaseModel):
 
 class AdminSkillsAnalyzeOutput(BaseModel):
     matchedSkillIds: List[str] = Field(default_factory=list)
-    proposed: List[AdminProposedSkill] = Field(default_factory=list)
+    proposed: List[RawAdminProposedSkill] = Field(default_factory=list)
 
 
 class AdminSkillsAnalyzeResponse(BaseModel):

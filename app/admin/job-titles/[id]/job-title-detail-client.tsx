@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,11 +22,13 @@ import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { JobTitleJdsTab } from "@/components/admin/JobTitleJdsTab";
 import { JobTitleSkillsTab } from "@/components/admin/JobTitleSkillsTab";
+import { JobTitleQuestionsTab } from "@/components/admin/JobTitleQuestionsTab";
 import { useToast } from "@/components/admin/Toast";
 import { FLOW_LABELS, JOB_TITLE_FLOW_DESCRIPTIONS } from "@/lib/labels";
 import type { AdminPermissionsSummary } from "@/lib/admin/permissions";
 import type { AdminJobDescriptionListGroup } from "@/lib/admin/dto/jobDescriptions";
 import type { AdminJobTitleSkillsResult } from "@/lib/admin/dto/skills";
+import type { AdminJobTitleQuestionsResult } from "@/lib/admin/dto/questions";
 import type {
   AdminJobTitleAuditEntryDTO,
   AdminJobTitleDTO,
@@ -65,6 +68,7 @@ export interface JobTitleDetailClientProps {
   initialAudit: AdminJobTitleAuditEntryDTO[];
   initialSkills: AdminJobTitleSkillsResult;
   initialJdGroups: AdminJobDescriptionListGroup[];
+  initialQuestions: AdminJobTitleQuestionsResult;
   permissions: AdminPermissionsSummary;
   adminUserId: string;
 }
@@ -78,6 +82,7 @@ export function JobTitleDetailClient({
   initialAudit,
   initialSkills,
   initialJdGroups,
+  initialQuestions,
   permissions,
   adminUserId,
 }: JobTitleDetailClientProps) {
@@ -566,27 +571,22 @@ export function JobTitleDetailClient({
       )}
 
       {activeTab === "questions" && (
-        <div className="rounded-card border border-border bg-white p-6 shadow-card space-y-2">
-          <h2 className="text-sm font-semibold text-text">Question coverage</h2>
-          <p className="text-sm text-text-muted">
-            Reachable live MCQs: <strong className="text-text">{readiness.mcqByDifficulty.total}</strong>{" "}
-            (Easy: {readiness.mcqByDifficulty.EASY}, Medium: {readiness.mcqByDifficulty.MEDIUM}, Hard:{" "}
-            {readiness.mcqByDifficulty.HARD})
-          </p>
-          <p className="text-sm text-text-muted">
-            Reachable live coding questions:{" "}
-            <strong className="text-text">{readiness.codingCount}</strong>
-          </p>
-          <p className="pt-2 text-xs text-text-muted">
-            Managed in a later step.
-          </p>
-        </div>
+        <JobTitleQuestionsTab
+          jobTitleId={jobTitle.id}
+          initialData={initialQuestions}
+        />
       )}
 
       {permissions.viewAudit && (
         <div className="rounded-card border border-border bg-white shadow-card">
-          <div className="border-b border-border px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h2 className="text-sm font-semibold text-text">Activity</h2>
+            <Link
+              href={`/admin/audit?entityType=JOB_TITLE&entityId=${encodeURIComponent(jobTitle.id)}`}
+              className="text-xs font-medium text-brand-600 hover:underline"
+            >
+              View in audit log
+            </Link>
           </div>
           {audit.length === 0 ? (
             <div className="p-6 text-sm text-text-muted">

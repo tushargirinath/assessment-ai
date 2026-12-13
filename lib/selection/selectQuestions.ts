@@ -209,15 +209,39 @@ export async function selectQuestions(
           },
         },
       },
-      include: {
+      select: {
+        id: true,
+        difficulty: true,
+        title: true,
+        problemStatement: true,
+        language: true,
+        functionName: true,
+        starterCode: true,
+        constraints: true,
         testCases: {
           orderBy: { displayOrder: "asc" },
+          select: {
+            id: true,
+            name: true,
+            input: true,
+            expectedOutput: true,
+            visibility: true,
+            displayOrder: true,
+          },
         },
         codingQuestionSkills: {
           where: {
             skill: { is: liveSkill },
           },
-          include: { skill: true },
+          select: {
+            skillId: true,
+            skill: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
         },
       },
     });

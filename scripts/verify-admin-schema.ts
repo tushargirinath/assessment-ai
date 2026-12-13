@@ -48,24 +48,24 @@ async function main() {
         : `Missing on: ${missingPublish.join(", ")}`,
   });
 
-  // 2. No existing row is DRAFT
+  // 2. No seed row is DRAFT (created_by is null)
   let draftTotal = 0;
   const draftDetails: string[] = [];
   for (const table of CONTENT_TABLES) {
     const rows = await prisma.$queryRawUnsafe<Array<{ cnt: bigint }>>(
-      `select count(*)::bigint as cnt from "${table}" where publish_status = 'DRAFT'`
+      `select count(*)::bigint as cnt from "${table}" where created_by is null and publish_status = 'DRAFT'`
     );
     const cnt = Number(rows[0]?.cnt ?? 0);
     draftTotal += cnt;
     if (cnt > 0) draftDetails.push(`${table}=${cnt}`);
   }
   results.push({
-    name: "No existing row is DRAFT",
+    name: "No seed row is DRAFT",
     passed: draftTotal === 0,
     detail:
       draftTotal === 0
-        ? "0 DRAFT rows across all 7 content tables"
-        : `Found DRAFT rows: ${draftDetails.join(", ")}`,
+        ? "0 DRAFT rows across all 7 content tables (seed rows only)"
+        : `Found DRAFT seed rows: ${draftDetails.join(", ")}`,
   });
 
   // 3. Every new table has RLS enabled and 0 policies
@@ -102,34 +102,40 @@ async function main() {
         : rlsFailures.join("; "),
   });
 
-  // 4. question_job_titles count equals questions with non-null job_title_id
+  // 4. Seed question_job_titles count equals seed questions with non-null job_title_id
   const [qjtCountRow] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from question_job_titles
+    select count(*)::bigint as cnt
+    from question_job_titles qjt
+    join questions q on q.id = qjt.question_id
+    where q.created_by is null
   `;
   const [qWithJobRow] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from questions where job_title_id is not null
+    select count(*)::bigint as cnt from questions where created_by is null and job_title_id is not null
   `;
   const qjtCount = Number(qjtCountRow?.cnt ?? 0);
   const qWithJobCount = Number(qWithJobRow?.cnt ?? 0);
   results.push({
-    name: "question_job_titles count matches questions with non-null job_title_id",
+    name: "Seed question_job_titles count matches seed questions with non-null job_title_id",
     passed: qjtCount === qWithJobCount,
-    detail: `question_job_titles=${qjtCount}, questions.job_title_id IS NOT NULL=${qWithJobCount}`,
+    detail: `question_job_titles(seed)=${qjtCount}, questions(seed).job_title_id IS NOT NULL=${qWithJobCount}`,
   });
 
-  // 5. question_areas count equals questions with non-null area_of_interest_id
+  // 5. Seed question_areas count equals seed questions with non-null area_of_interest_id
   const [qaCountRow] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from question_areas
+    select count(*)::bigint as cnt
+    from question_areas qa
+    join questions q on q.id = qa.question_id
+    where q.created_by is null
   `;
   const [qWithAreaRow] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from questions where area_of_interest_id is not null
+    select count(*)::bigint as cnt from questions where created_by is null and area_of_interest_id is not null
   `;
   const qaCount = Number(qaCountRow?.cnt ?? 0);
   const qWithAreaCount = Number(qWithAreaRow?.cnt ?? 0);
   results.push({
-    name: "question_areas count matches questions with non-null area_of_interest_id",
+    name: "Seed question_areas count matches seed questions with non-null area_of_interest_id",
     passed: qaCount === qWithAreaCount,
-    detail: `question_areas=${qaCount}, questions.area_of_interest_id IS NOT NULL=${qWithAreaCount}`,
+    detail: `question_areas(seed)=${qaCount}, questions(seed).area_of_interest_id IS NOT NULL=${qWithAreaCount}`,
   });
 
   // 6. Every category with GENERAL areas has kind = 'TOPIC_TRACK'
@@ -167,27 +173,27 @@ async function main() {
         : `Missing archived_at: ${inactiveMissingArchive.join(", ")}`,
   });
 
-  // 8. Candidate-facing counts unchanged (LIVE & active == active)
+  // 8. Seed candidate-facing counts unchanged (LIVE & active == active for created_by is null)
   const [qLiveActive] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from questions where publish_status = 'LIVE' and active = true
+    select count(*)::bigint as cnt from questions where created_by is null and publish_status = 'LIVE' and active = true
   `;
   const [qActive] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from questions where active = true
+    select count(*)::bigint as cnt from questions where created_by is null and active = true
   `;
   const [cqLiveActive] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from coding_questions where publish_status = 'LIVE' and active = true
+    select count(*)::bigint as cnt from coding_questions where created_by is null and publish_status = 'LIVE' and active = true
   `;
   const [cqActive] = await prisma.$queryRaw<Array<{ cnt: bigint }>>`
-    select count(*)::bigint as cnt from coding_questions where active = true
+    select count(*)::bigint as cnt from coding_questions where created_by is null and active = true
   `;
   const qLiveCount = Number(qLiveActive?.cnt ?? 0);
   const qActiveCount = Number(qActive?.cnt ?? 0);
   const cqLiveCount = Number(cqLiveActive?.cnt ?? 0);
   const cqActiveCount = Number(cqActive?.cnt ?? 0);
   results.push({
-    name: "Candidate-facing live question counts match active=true counts",
+    name: "Seed live question counts match seed active=true counts",
     passed: qLiveCount === qActiveCount && cqLiveCount === cqActiveCount,
-    detail: `questions(LIVE+active=${qLiveCount}, active=${qActiveCount}); coding_questions(LIVE+active=${cqLiveCount}, active=${cqActiveCount})`,
+    detail: `questions(seed LIVE+active=${qLiveCount}, active=${qActiveCount}); coding_questions(seed LIVE+active=${cqLiveCount}, active=${cqActiveCount})`,
   });
 
   // 9. Audit log rejects UPDATE and DELETE inside a rolled-back transaction

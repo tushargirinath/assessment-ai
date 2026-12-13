@@ -137,6 +137,12 @@ export function SkillDetailClient({
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/admin/questions?skillId=${skill.id}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-white px-3 text-xs font-medium text-text hover:bg-slate-50"
+            >
+              View questions
+            </Link>
             <StatusBadge
               publishStatus={skill.publishStatus}
               active={skill.active}
@@ -318,8 +324,14 @@ export function SkillDetailClient({
 
       {permissions.viewAudit && (
         <div className="rounded-card border border-border bg-white shadow-card">
-          <div className="border-b border-border px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h2 className="text-sm font-semibold text-text">Activity</h2>
+            <Link
+              href={`/admin/audit?entityType=SKILL&entityId=${encodeURIComponent(skill.id)}`}
+              className="text-xs font-medium text-brand-600 hover:underline"
+            >
+              View in audit log
+            </Link>
           </div>
           {audit.length === 0 ? (
             <div className="p-6 text-sm text-text-muted">

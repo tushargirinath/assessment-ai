@@ -1,14 +1,17 @@
 import { requireFullAdmin } from "@/lib/admin/auth";
-import { ComingSoon } from "@/components/admin/ComingSoon";
+import { listAdmins } from "@/lib/admin/services/admins";
+import { AdminsClient } from "./admins-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminAdminsPage() {
-  await requireFullAdmin("/admin/admins");
+  const admin = await requireFullAdmin("/admin/admins");
+  const initial = await listAdmins(admin, {});
+
   return (
-    <ComingSoon
-      title="Admins"
-      description="Manage administrator roles and access."
+    <AdminsClient
+      initialItems={initial.items}
+      currentAdminUserId={admin.userId}
     />
   );
 }

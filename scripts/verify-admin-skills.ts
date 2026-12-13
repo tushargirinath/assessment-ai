@@ -56,6 +56,7 @@ async function main() {
         );
         const jtsCount = await tx.jobTitleSkill.count({
           where: {
+            id: { startsWith: "jts-" },
             skill: { created_by: null },
             jobTitle: { created_by: null },
           },

@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --bg: #FFFFFF;
   --surface: #F8FAFF;
   --blue-50: #EFF6FF;
@@ -14,6 +15,11 @@
   --muted: #64748B;
   --border: #E2E8F0;
   --error: #DC2626;
+}
+
+html,
+body {
+  background-color: #FFFFFF;
 }
 
 body {

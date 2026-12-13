@@ -11,8 +11,11 @@ export const dynamic = "force-dynamic";
 export const GET = adminRoute(async ({ request, admin, params }) => {
   const includeArchived =
     request.nextUrl.searchParams.get("includeArchived") === "true";
+  const importJobId =
+    request.nextUrl.searchParams.get("importJobId") || undefined;
   const groups = await listJobDescriptions(admin, params.id, {
     includeArchived,
+    importJobId,
   });
   return NextResponse.json({ groups });
 });

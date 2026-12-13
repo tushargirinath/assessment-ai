@@ -82,3 +82,54 @@ where user_id = '<SUPABASE_USER_UUID>';
 ## 5. Catalog Cache Behavior
 
 If you change catalog data directly in SQL, candidates may see the old catalog for up to 60 seconds. Admin screens clear the cache immediately.
+
+---
+
+## 6. Bulk Import Limits
+
+Per-file limits remain fixed at **2 MB** and **500 rows** (200 for coding questions). Admin rate limits and daily row caps can be tuned via environment variables:
+
+- `IMPORT_VALIDATE_PER_HOUR` (default `120`): Maximum fresh file validations per admin per rolling hour. Resolving unknown names on an already-validated job updates it in-place and does not consume a validation slot.
+- `IMPORT_COMMIT_PER_HOUR` (default `60`): Maximum import commits per admin per rolling hour.
+- `ADMIN_IMPORT_ROWS_PER_DAY` (default `10000`): Maximum total rows an admin can commit per UTC day (computed from `admin_import_jobs` committed since `00:00 UTC`).
+
+---
+
+## 7. Adding Roles and Skills in Bulk
+
+Bulk SQL additions (such as [010_add_roles_and_skills.sql](file:///c:/Users/Tushar%20D%20C/Desktop/Projects/assessment-ai/db/010_add_roles_and_skills.sql)) follow a strict safety workflow:
+
+- **Drafts first:** New roles and skills are inserted with `publish_status = 'DRAFT'`, `published_at = null`, and `created_by` set to the admin's `profiles.id` (never `null`, so seed-integrity checks remain untouched).
+- **Audit rows:** Every inserted row and rollback writes an entry to `admin_audit_log` (which is append-only; rollbacks append a `DELETE` summary row rather than deleting audit rows).
+- **Publish later:** Use the admin UI or [010_publish.sql](file:///c:/Users/Tushar%20D%20C/Desktop/Projects/assessment-ai/db/010_publish.sql) role-by-role after questions are imported. Skills must be `LIVE` before their linked questions become eligible for candidates.
+- **Manual execution only:** Bulk SQL and migrations must **never** be executed automatically against the database; always write/review the SQL file first and wait for an explicit **`applied`** confirmation.
+
+---
+
+## 8. Two-Step Sign-In (MFA) for Admins
+
+Admin MFA uses Supabase Auth TOTP (`ADMIN_REQUIRE_MFA`, opt-in, default `"0"` in every environment; only literal `"1"` turns it on).
+
+### Production rollout order
+1. Confirm **TOTP MFA** is enabled in Supabase Dashboard → **Authentication → Multi-Factor Authentication**.
+2. Sign in as your first Full admin and visit `/admin/security/setup`.
+3. Enroll **two** authenticator devices (primary phone + backup device/password manager) and verify both work.
+4. Set `ADMIN_REQUIRE_MFA="1"` in Vercel environment variables and redeploy.
+5. **Break-glass:** If all Full admins lose MFA access, set `ADMIN_REQUIRE_MFA="0"` in Vercel and redeploy to temporarily restore access.
+
+### Lost-device recovery for an individual admin
+1. **Verify the person's identity** out-of-band before removing any factor.
+2. Either remove their factors in **Supabase Dashboard → Authentication → Users → select user → MFA Factors**, or run in Supabase SQL Editor (after verifying their `user_id`):
+   ```sql
+   delete from auth.mfa_factors
+   where user_id = '<SUPABASE_USER_UUID>';
+   ```
+3. On their next sign-in, they will be prompted to enroll a new device at `/admin/security/setup`.
+
+---
+
+## 9. Email Confirmation & Custom SMTP
+
+- **Production:** Turn on **Confirm email** in **Supabase Dashboard → Authentication → Providers → Email**. Adding an admin in `/admin/admins` rejects any account whose `email_confirmed_at` is null.
+- **SMTP:** Supabase's built-in mail sender is heavily rate-limited (intended for development only). Configure a custom SMTP provider in **Project Settings → Authentication → SMTP Settings** before production launch.
+- **Local development:** You can leave email confirmation off or confirm test users manually in **Authentication → Users** when testing locally.

@@ -141,3 +141,94 @@ export async function checkAdminAiRateLimit(userId: string): Promise<{
     10
   );
 }
+
+export async function checkAdminCodeRunRateLimits(userId: string): Promise<{
+  allowed: boolean;
+  reason?: string;
+}> {
+  const shortWin = await checkAndRecordRateLimit(
+    userId,
+    "admin_code_run_10m",
+    CODING_WINDOW_DURATION_MS,
+    20
+  );
+  if (!shortWin.allowed) {
+    return {
+      allowed: false,
+      reason:
+        "You have reached the 10-minute code runner limit (20 runs). Please wait a few minutes.",
+    };
+  }
+
+  const dayWin = await checkAndRecordRateLimit(
+    userId,
+    "admin_code_run_24h",
+    PRUNE_AGE_MS,
+    100
+  );
+  if (!dayWin.allowed) {
+    return {
+      allowed: false,
+      reason:
+        "You have reached your 24-hour code runner limit (100 runs).",
+    };
+  }
+  return { allowed: true };
+}
+
+function parsePositiveIntEnv(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number.parseInt(value.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function getAdminImportRateLimitConfig(): {
+  validatePerHour: number;
+  commitPerHour: number;
+} {
+  return {
+    validatePerHour: parsePositiveIntEnv(process.env.IMPORT_VALIDATE_PER_HOUR, 120),
+    commitPerHour: parsePositiveIntEnv(process.env.IMPORT_COMMIT_PER_HOUR, 60),
+  };
+}
+
+export async function checkAdminImportRateLimit(
+  userId: string,
+  kind: "validate" | "commit"
+): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  const { validatePerHour, commitPerHour } = getAdminImportRateLimitConfig();
+  const limit = kind === "validate" ? validatePerHour : commitPerHour;
+  const dbKind =
+    kind === "validate" ? "admin_import_validate" : "admin_import_commit";
+  return checkAndRecordRateLimit(userId, dbKind, WINDOW_DURATION_MS, limit);
+}
+
+export async function checkAdminMfaVerifyRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  return checkAndRecordRateLimit(
+    userId,
+    "admin_mfa_verify",
+    CODING_WINDOW_DURATION_MS,
+    10
+  );
+}
+
+export async function checkAdminAuditExportRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  return checkAndRecordRateLimit(
+    userId,
+    "admin_audit_export",
+    WINDOW_DURATION_MS,
+    5
+  );
+}

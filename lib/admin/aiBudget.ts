@@ -1,4 +1,5 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
+type AnyDb = PrismaClient | Prisma.TransactionClient;
 import { prisma } from "@/lib/db";
 import { AdminApiError } from "@/lib/admin/api";
 import { checkAdminAiRateLimit } from "@/lib/rate-limit";
@@ -125,6 +126,94 @@ export async function getAdminAiBudgetStatus(
     dailyLimit,
     remainingToday: Math.max(0, dailyLimit - usedToday),
     rateLimitPer10Min: 10,
+    resetAt: "00:00 UTC (5:30 AM IST)",
+  };
+}
+
+export function getAdminCodeRunDailyLimit(): number {
+  const envVal = process.env.ADMIN_CODE_RUNS_PER_DAY;
+  if (envVal) {
+    const parsed = parseInt(envVal, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return 50;
+}
+
+export async function reserveAdminCodeRun(
+  needed: number = 1,
+  db: AnyDb = prisma
+): Promise<{ dateUtc: string; dailyLimit: number }> {
+  const limit = getAdminCodeRunDailyLimit();
+  const dateUtc = getAdminAiUtcDateStr();
+
+  if (needed <= 0 || needed > limit) {
+    throw new AdminApiError(
+      `Global daily admin code runner limit (${limit} runs/day) has been reached. It resets at 00:00 UTC.`,
+      429
+    );
+  }
+
+  const affected = await db.$executeRaw`
+    INSERT INTO public.admin_code_daily_usage (date_utc, runs, updated_at)
+    VALUES (${dateUtc}::date, ${needed}, NOW())
+    ON CONFLICT (date_utc)
+    DO UPDATE SET
+      runs = public.admin_code_daily_usage.runs + ${needed},
+      updated_at = NOW()
+    WHERE public.admin_code_daily_usage.runs + ${needed} <= ${limit}
+  `;
+
+  if (affected === 0) {
+    throw new AdminApiError(
+      `Global daily admin code runner limit (${limit} runs/day) has been reached. It resets at 00:00 UTC.`,
+      429
+    );
+  }
+
+  return { dateUtc, dailyLimit: limit };
+}
+
+export async function reconcileAdminCodeRun(
+  dateUtc: string,
+  reserved: number,
+  actualMade: number,
+  db: AnyDb = prisma
+): Promise<void> {
+  const diff = Math.max(0, Math.floor(actualMade)) - reserved;
+  if (diff === 0) return;
+
+  await db.$executeRaw`
+    UPDATE public.admin_code_daily_usage
+    SET
+      runs = GREATEST(0, runs + ${diff}),
+      updated_at = NOW()
+    WHERE date_utc = ${dateUtc}::date
+  `;
+}
+
+export async function getAdminCodeRunBudgetStatus(
+  db: AnyDb = prisma
+): Promise<{
+  usedToday: number;
+  dailyLimit: number;
+  remainingToday: number;
+  resetAt: string;
+}> {
+  const dailyLimit = getAdminCodeRunDailyLimit();
+  const dateUtc = getAdminAiUtcDateStr();
+
+  const row = await db.admin_code_daily_usage.findUnique({
+    where: {
+      date_utc: new Date(`${dateUtc}T00:00:00.000Z`),
+    },
+    select: { runs: true },
+  });
+
+  const usedToday = row?.runs ?? 0;
+  return {
+    usedToday,
+    dailyLimit,
+    remainingToday: Math.max(0, dailyLimit - usedToday),
     resetAt: "00:00 UTC (5:30 AM IST)",
   };
 }

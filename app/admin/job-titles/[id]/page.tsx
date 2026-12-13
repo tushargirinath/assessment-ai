@@ -4,6 +4,7 @@ import { getPermissionsSummary } from "@/lib/admin/permissions";
 import { getJobTitleDetail } from "@/lib/admin/services/jobTitles";
 import { getJobTitleSkills } from "@/lib/admin/services/jobTitleSkills";
 import { listJobDescriptions } from "@/lib/admin/services/jobDescriptions";
+import { listJobTitleQuestions } from "@/lib/admin/services/questions";
 import { AdminApiError } from "@/lib/admin/api";
 import { JobTitleDetailClient } from "./job-title-detail-client";
 
@@ -27,9 +28,10 @@ export default async function AdminJobTitleDetailPage({
     throw err;
   }
 
-  const [initialSkills, initialJdGroups] = await Promise.all([
+  const [initialSkills, initialJdGroups, initialQuestions] = await Promise.all([
     getJobTitleSkills(admin, id),
     listJobDescriptions(admin, id),
+    listJobTitleQuestions(admin, id),
   ]);
 
   return (
@@ -40,6 +42,7 @@ export default async function AdminJobTitleDetailPage({
       initialAudit={detail.audit}
       initialSkills={initialSkills}
       initialJdGroups={initialJdGroups}
+      initialQuestions={initialQuestions}
       permissions={getPermissionsSummary(admin.role)}
       adminUserId={admin.userId}
     />

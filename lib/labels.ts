@@ -67,6 +67,17 @@ export const ADMIN_JD_ORIGIN_LABELS: Record<"MANUAL" | "AI", string> = {
   AI: "AI-assisted",
 };
 
+export const QUESTION_ORIGIN_LABELS: Record<"MANUAL" | "AI" | "CSV", string> = {
+  MANUAL: "Written by hand",
+  AI: "AI-assisted",
+  CSV: "Imported",
+};
+
+export const QUESTION_KIND_LABELS: Record<"MCQ" | "CODING", string> = {
+  MCQ: "Multiple choice",
+  CODING: "Coding",
+};
+
 export const MODE_LABELS: Record<AssessmentMode, string> = {
   MCQ: "Multiple choice",
   CODING: "Coding",

@@ -28,6 +28,12 @@
     },
     "app/api/ai/warmup/route.ts": {
       "maxDuration": 20
+    },
+    "app/api/admin/imports/validate/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/admin/imports/[jobId]/commit/route.ts": {
+      "maxDuration": 120
     }
   }
 }

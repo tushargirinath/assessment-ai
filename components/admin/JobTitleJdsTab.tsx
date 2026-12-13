@@ -115,6 +115,12 @@ export function JobTitleJdsTab({
         {permissions.create && (
           <div className="flex flex-wrap items-center gap-2">
             <Link
+              href={`/admin/imports?kind=JOB_DESCRIPTION&jobTitleId=${encodeURIComponent(jobTitleId)}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-white px-3 text-xs font-medium text-text hover:bg-slate-50"
+            >
+              Import
+            </Link>
+            <Link
               href={`/admin/job-titles/${jobTitleId}/job-descriptions/new?mode=manual`}
               className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-white px-3 text-xs font-medium text-text hover:bg-slate-50"
             >

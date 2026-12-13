@@ -147,6 +147,12 @@ export function AreaDetailClient({
               <Briefcase className="h-3.5 w-3.5 text-brand-600" />
               Manage job titles ({area.jobTitlesCount})
             </Link>
+            <Link
+              href={`/admin/questions?areaId=${area.id}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-white px-3 text-xs font-medium text-text hover:bg-slate-50"
+            >
+              View questions
+            </Link>
             {canEdit && area.active && (
               <Button
                 variant="secondary"
@@ -351,8 +357,14 @@ export function AreaDetailClient({
 
       {permissions.viewAudit && (
         <div className="rounded-card border border-border bg-white shadow-card">
-          <div className="border-b border-border px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h2 className="text-sm font-semibold text-text">Activity</h2>
+            <Link
+              href={`/admin/audit?entityType=AREA&entityId=${encodeURIComponent(area.id)}`}
+              className="text-xs font-medium text-brand-600 hover:underline"
+            >
+              View in audit log
+            </Link>
           </div>
           {audit.length === 0 ? (
             <div className="p-6 text-sm text-text-muted">No recorded activity yet.</div>

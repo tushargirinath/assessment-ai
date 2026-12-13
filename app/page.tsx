@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { TopBar } from "@/components/layout/top-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ArrowRight, CheckCircle2, Shield, Sparkles, Layers } from "lucide-react";
+import { ArrowRight, CheckCircle2, Sparkles, Layers, Target } from "lucide-react";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
@@ -27,21 +27,15 @@ export default async function HomePage() {
             </h1>
 
             <p className="mx-auto max-w-2xl text-lg text-text-muted leading-relaxed mb-10">
-              Measure aptitude, domain expertise, and coding skills with adaptive assessments
+              Measure aptitude and domain expertise with structured assessments
               tailored to real-world job requirements and canonical skill standards.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link href={user ? "/assessments" : "/login"}>
                 <Button size="lg" className="w-full sm:w-auto gap-2">
-                  <span>Candidate login</span>
+                  <span>{user ? "Go to assessments" : "Candidate login"}</span>
                   <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
-              <Link href="/admin">
-                <Button variant="secondary" size="lg" className="w-full sm:w-auto gap-2">
-                  <Shield className="h-4 w-4 text-brand-600" />
-                  <span>Admin login</span>
                 </Button>
               </Link>
             </div>
@@ -74,9 +68,9 @@ export default async function HomePage() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 border border-brand-100 text-brand-600 mb-4">
                     <Layers className="h-6 w-6" />
                   </div>
-                  <CardTitle>Four Distinct Flows</CardTitle>
+                  <CardTitle>Structured Flows</CardTitle>
                   <CardDescription>
-                    Support for General Aptitude, Role-Based MCQs, Focused Skill Assessments, and Live Coding Challenges.
+                    Support for General Aptitude, Role-Based MCQs, and Focused Skill Assessments.
                   </CardDescription>
                 </CardHeader>
               </Card>
@@ -86,9 +80,9 @@ export default async function HomePage() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 border border-brand-100 text-brand-600 mb-4">
                     <CheckCircle2 className="h-6 w-6" />
                   </div>
-                  <CardTitle>Deterministic Scoring</CardTitle>
+                  <CardTitle>Consistent Scoring</CardTitle>
                   <CardDescription>
-                    Server-calculated scores and question snapshots protect test integrity without client leaks.
+                    Fair, deterministic grading with clear per-skill breakdowns after submission.
                   </CardDescription>
                 </CardHeader>
               </Card>
@@ -96,11 +90,11 @@ export default async function HomePage() {
               <Card>
                 <CardHeader>
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 border border-brand-100 text-brand-600 mb-4">
-                    <Shield className="h-6 w-6" />
+                    <Target className="h-6 w-6" />
                   </div>
-                  <CardTitle>Zero-Trust Security</CardTitle>
+                  <CardTitle>Role-Aligned Standards</CardTitle>
                   <CardDescription>
-                    Full Row-Level Security on database tables. Anonymous public requests receive zero rows.
+                    Assessments map directly to job descriptions and canonical skill frameworks.
                   </CardDescription>
                 </CardHeader>
               </Card>

@@ -510,3 +510,41 @@ export async function adminAnalyzeSkills(params: {
     llmRequestsMade: data.llmRequestsMade ?? 1,
   };
 }
+
+export async function adminGenerateQuestions(params: {
+  count: number;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  experienceLevel?: string | null;
+  jobTitle?: string | null;
+  skills: Array<{ id: string; name: string }>;
+  existingQuestionTexts?: string[];
+}): Promise<{ questions: GeneratedQuestion[]; llmRequestsMade: number }> {
+  const data = await postAdminAiService(
+    "/v1/questions/generate",
+    params,
+    GenerateQuestionsResponseSchema,
+    90_000
+  );
+  return {
+    questions: data.questions,
+    llmRequestsMade: data.llmRequestsMade ?? 1,
+  };
+}
+
+export async function adminExecuteCoding(params: {
+  language: "python" | "javascript";
+  code: string;
+  functionName: string;
+  tests: Array<{ name?: string; input: unknown; expectedOutput: unknown }>;
+}): Promise<ExecuteCodingResponse> {
+  const data = await postAdminAiService(
+    "/v1/coding/execute",
+    params,
+    ExecuteCodingResponseSchema,
+    25_000
+  );
+  return {
+    ...data,
+    timedOut: data.timedOut ?? false,
+  };
+}

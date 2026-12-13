@@ -430,7 +430,7 @@ async function loadJdAudit(
 export async function listJobDescriptions(
   admin: AdminUser,
   jobTitleId: string,
-  options: { includeArchived?: boolean } = {},
+  options: { includeArchived?: boolean; importJobId?: string } = {},
   db: AnyDb = prisma
 ): Promise<AdminJobDescriptionListGroup[]> {
   assertCan(can(admin.role, "view"));
@@ -440,6 +440,7 @@ export async function listJobDescriptions(
       jobTitleId,
       createdByUserId: null,
       ...(options.includeArchived ? {} : { active: true }),
+      ...(options.importJobId ? { import_job_id: options.importJobId } : {}),
     },
     include: JD_INCLUDE,
     orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],

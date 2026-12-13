@@ -17,7 +17,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const admin = await requireAdmin("/admin");
+  const admin = await requireAdmin("/admin", { allowAal1: true });
 
   return (
     <AdminShell adminEmail={admin.email} role={admin.role}>

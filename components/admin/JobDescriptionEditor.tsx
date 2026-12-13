@@ -1115,8 +1115,16 @@ export function JobDescriptionEditor({
 
       {!isNew && permissions.viewAudit && (
         <div className="rounded-card border border-border bg-white shadow-card">
-          <div className="border-b border-border px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h2 className="text-sm font-semibold text-text">Activity</h2>
+            {jd?.id && (
+              <Link
+                href={`/admin/audit?entityType=JOB_DESCRIPTION&entityId=${encodeURIComponent(jd.id)}`}
+                className="text-xs font-medium text-brand-600 hover:underline"
+              >
+                View in audit log
+              </Link>
+            )}
           </div>
           {audit.length === 0 ? (
             <div className="p-6 text-sm text-text-muted">

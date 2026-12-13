@@ -157,6 +157,7 @@ model CodingQuestionSkill {
 
   @@unique([codingQuestionId, skillId])
   @@index([codingQuestionId], map: "idx_cqs_cq")
+  @@index([skillId], map: "idx_cqs_skill")
   @@map("coding_question_skills")
 }
 
@@ -179,6 +180,12 @@ model CodingQuestion {
   published_at               DateTime?                    @db.Timestamptz(6)
   published_by               String?
   archived_at                DateTime?                    @db.Timestamptz(6)
+  origin                     String?
+  reference_solution         String?
+  reference_verified_hash    String?
+  reference_verified_at      DateTime?                    @db.Timestamptz(6)
+  reference_verified_by      String?
+  import_job_id              String?
   assessmentQuestions        AssessmentQuestion[]
   coding_question_job_titles coding_question_job_titles[]
   codingQuestionSkills       CodingQuestionSkill[]
@@ -240,6 +247,7 @@ model JobDescription {
   archived_at     DateTime?    @db.Timestamptz(6)
   experience_band String?
   origin          String?
+  import_job_id   String?
   assessments     Assessment[]
   jdSkills        JdSkill[]
   jobTitle        JobTitle     @relation(fields: [jobTitleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -298,6 +306,7 @@ model Profile {
   email                String
   createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   admin_ai_daily_usage admin_ai_daily_usage[]
+  admin_import_jobs    admin_import_jobs[]
   admins               admins?
   assessments          Assessment[]
   userAnswers          UserAnswer[]
@@ -349,6 +358,8 @@ model Question {
   published_at        DateTime?             @db.Timestamptz(6)
   published_by        String?
   archived_at         DateTime?             @db.Timestamptz(6)
+  origin              String?
+  import_job_id       String?
   assessmentQuestions AssessmentQuestion[]
   question_areas      question_areas[]
   question_job_titles question_job_titles[]
@@ -522,4 +533,33 @@ model admin_ai_daily_usage {
   profiles      Profile  @relation(fields: [admin_user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([date_utc, admin_user_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model admin_code_daily_usage {
+  date_utc   DateTime @id @db.Date
+  runs       Int      @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model admin_import_jobs {
+  id            String    @id
+  admin_user_id String
+  kind          String
+  file_name     String
+  file_hash     String
+  status        String
+  total_rows    Int?
+  valid_rows    Int?
+  error_rows    Int?
+  created_count Int?
+  options       Json?
+  summary       Json?
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  committed_at  DateTime? @db.Timestamptz(6)
+  profiles      Profile   @relation(fields: [admin_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([admin_user_id, created_at(sort: Desc)], map: "idx_admin_import_jobs_admin_created")
 }
