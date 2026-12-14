@@ -16,6 +16,10 @@ import {
 import { requireAdmin } from "@/lib/admin/auth";
 import { isAdminMfaRequired } from "@/lib/admin/mfa";
 import { resolveAuditEntries, type AuditEntryDTO } from "@/lib/admin/services/audit";
+import {
+  getCoverageOverview,
+  type CoverageOverviewDTO,
+} from "@/lib/admin/services/coverage";
 import { prisma } from "@/lib/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
@@ -101,6 +105,13 @@ export default async function AdminDashboardPage() {
     };
   } catch {
     loadError = true;
+  }
+
+  let coverage: CoverageOverviewDTO | null = null;
+  try {
+    coverage = await getCoverageOverview(admin);
+  } catch {
+    coverage = null;
   }
 
   let recentActivity: AuditEntryDTO[] = [];
@@ -246,6 +257,94 @@ export default async function AdminDashboardPage() {
               ]}
               icon={<Code className="h-4 w-4 text-brand-600" aria-hidden="true" />}
             />
+          </div>
+
+          {/* Library coverage section */}
+          <div className="rounded-card border border-border bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-text">Library coverage</h2>
+                <p className="text-xs text-text-muted">
+                  Readiness by role, topic area, and skill, plus AI usage.
+                </p>
+              </div>
+              <Link
+                href="/admin/coverage"
+                className="text-xs font-medium text-brand-600 hover:underline"
+              >
+                Open coverage
+              </Link>
+            </div>
+            {!coverage ? (
+              <p className="text-xs text-red-600">
+                Unable to load library coverage right now.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                <Link
+                  href="/admin/coverage?tab=roles&status=LIVE"
+                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
+                >
+                  <div className="font-medium text-text-muted">Live roles</div>
+                  <div className="mt-1.5 font-semibold text-text">
+                    {coverage.liveRolesByState.READY} Ready ·{" "}
+                    {coverage.liveRolesByState.USABLE} Usable ·{" "}
+                    {coverage.liveRolesByState.NOT_READY} Not ready
+                  </div>
+                </Link>
+
+                <Link
+                  href="/admin/coverage?tab=roles&status=DRAFT"
+                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
+                >
+                  <div className="font-medium text-text-muted">Draft roles waiting</div>
+                  <div className="mt-1.5 font-semibold text-text">
+                    {coverage.draftRolesByState.READY} Ready ·{" "}
+                    {coverage.draftRolesByState.USABLE} Usable ·{" "}
+                    {coverage.draftRolesByState.NOT_READY} Not ready
+                  </div>
+                </Link>
+
+                <Link
+                  href="/admin/coverage?tab=skills&onlyZero=true"
+                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
+                >
+                  <div className="font-medium text-text-muted">Skills with 0 LIVE questions</div>
+                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
+                    {coverage.zeroQuestionSkillsCount}
+                  </div>
+                </Link>
+
+                <Link
+                  href="/admin/coverage?tab=areas"
+                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
+                >
+                  <div className="font-medium text-text-muted">
+                    Topic area / difficulty pairs below minimum
+                  </div>
+                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
+                    {coverage.generalPairsUnderMinCount}
+                  </div>
+                </Link>
+
+                <Link
+                  href="/admin/coverage?tab=ai"
+                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
+                >
+                  <div className="font-medium text-text-muted">AI question share (30d)</div>
+                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
+                    {coverage.aiShare30dPercent}%
+                  </div>
+                </Link>
+
+                <div className="rounded-lg border border-border p-3.5">
+                  <div className="font-medium text-text-muted">Daily AI budgets</div>
+                  <div className="mt-1.5 font-semibold text-text tabular-nums">
+                    Admin remaining: {coverage.adminAiRemaining}/{coverage.adminAiDailyLimit} · Candidate used: {coverage.candidateAiUsedToday}/{coverage.candidateAiDailyLimit}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {admin.role === "ADMIN_FULL" && (

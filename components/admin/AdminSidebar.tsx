@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Briefcase,
   ClipboardList,
   FolderTree,
@@ -24,6 +25,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { label: "Coverage", href: "/admin/coverage", icon: BarChart3 },
   { label: "Categories and areas", href: "/admin/categories", icon: FolderTree },
   { label: "Job titles", href: "/admin/job-titles", icon: Briefcase },
   { label: "Skills", href: "/admin/skills", icon: Tags },

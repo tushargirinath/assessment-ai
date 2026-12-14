@@ -232,3 +232,16 @@ export async function checkAdminAuditExportRateLimit(userId: string): Promise<{
     5
   );
 }
+
+export async function checkAdminCoverageExportRateLimit(userId: string): Promise<{
+  allowed: boolean;
+  remaining: number;
+  resetTimeMs?: number;
+}> {
+  return checkAndRecordRateLimit(
+    userId,
+    "admin_coverage_export",
+    WINDOW_DURATION_MS,
+    10
+  );
+}

@@ -9,6 +9,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   IMPORT_JOB: "Import job",
   ADMIN: "Admin",
   AUDIT_LOG: "Audit log",
+  COVERAGE_REPORT: "Coverage report",
   BULK_SQL: "Bulk SQL",
 };
 
@@ -42,6 +43,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   JOB_TITLE_RESTORE: "Restored job title",
   JOB_TITLE_DELETE: "Deleted job title",
   JOB_TITLE_SKILLS_UPDATE: "Updated job title skills",
+  PUBLISH_PACKAGE: "Published role package",
 
   // Skills
   SKILL_CREATE: "Created skill",

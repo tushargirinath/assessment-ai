@@ -133,3 +133,17 @@ Admin MFA uses Supabase Auth TOTP (`ADMIN_REQUIRE_MFA`, opt-in, default `"0"` in
 - **Production:** Turn on **Confirm email** in **Supabase Dashboard → Authentication → Providers → Email**. Adding an admin in `/admin/admins` rejects any account whose `email_confirmed_at` is null.
 - **SMTP:** Supabase's built-in mail sender is heavily rate-limited (intended for development only). Configure a custom SMTP provider in **Project Settings → Authentication → SMTP Settings** before production launch.
 - **Local development:** You can leave email confirmation off or confirm test users manually in **Authentication → Users** when testing locally.
+
+---
+
+## 10. Library Coverage, Thresholds & Publish Role Package
+
+- **Eligible questions:** `publish_status = 'LIVE'`, `active = true`, and tagged with at least one `LIVE` (`active = true`) skill.
+- **Role pool (`RELEVANT`):** Questions tagged with at least one `LIVE` skill from `job_title_skills UNION live library jd_skills`, plus questions linked directly via `question_job_titles` (each question counted once). Area-fallback-only questions (`question_areas`) are shown separately and do not count toward readiness.
+- **Thresholds (env-configurable):**
+  - `COVERAGE_MIN_PER_DIFFICULTY` (default `10`)
+  - `COVERAGE_TARGET_PER_DIFFICULTY` (default `25`)
+  - `COVERAGE_MIN_TOTAL_MCQ` (default `30`)
+  - `COVERAGE_MIN_CODING` (default `3`)
+- **States:** `Ready` (every difficulty ≥ minimum; for `CODING` roles, coding count ≥ `COVERAGE_MIN_CODING`), `Usable` (non-coding total ≥ `COVERAGE_MIN_TOTAL_MCQ` and `MEDIUM` ≥ minimum), `Not ready` (otherwise).
+- **Publish role package:** Full admins can publish a role together with its active `DRAFT` skills in one transaction from `/admin/coverage`. Draft job descriptions and draft questions are **not** published by this action.
