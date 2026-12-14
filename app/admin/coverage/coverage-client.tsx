@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { FLOW_LABELS } from "@/lib/labels";
 import {
   COVERAGE_STATE_LABELS,
+  estimateLibrarySharePct,
   type CoverageState,
   type CoverageThresholds,
 } from "@/lib/admin/coverage/definitions";
@@ -83,6 +84,31 @@ function DifficultyBar({
         />
       </div>
       <span className="w-6 text-right tabular-nums text-slate-700">{count}</span>
+    </div>
+  );
+}
+
+function LibraryShareMiniRow({
+  label,
+  availableCount,
+}: {
+  label: string;
+  availableCount: number;
+}) {
+  const pct10 = estimateLibrarySharePct(availableCount, 10);
+  const pct20 = estimateLibrarySharePct(availableCount, 20);
+  return (
+    <div className="flex items-center gap-1.5 text-[10px] text-slate-600">
+      <span className="w-3 font-medium">{label}</span>
+      <div
+        className="h-1.5 w-10 overflow-hidden rounded bg-slate-200"
+        title={`N=10: ${pct10}%, N=20: ${pct20}%`}
+      >
+        <div className="h-full bg-emerald-600" style={{ width: `${pct10}%` }} />
+      </div>
+      <span className="tabular-nums">
+        {pct10}% / {pct20}%
+      </span>
     </div>
   );
 }
@@ -519,8 +545,14 @@ export function CoverageClient({
                         </div>
                         <StatusBadge publishStatus={r.publishStatus} active={r.active} />
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 space-y-1">
                         <ReadinessBadge state={r.state} />
+                        {r.assessmentFlow === "CODING" && r.codingState && (
+                          <div className="text-[11px] text-slate-600 space-y-0.5">
+                            <div>MCQ: {COVERAGE_STATE_LABELS[r.mcqState]}</div>
+                            <div>Coding: {COVERAGE_STATE_LABELS[r.codingState]}</div>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 space-y-1">
                         <DifficultyBar
@@ -532,7 +564,7 @@ export function CoverageClient({
                         <DifficultyBar
                           label="M"
                           count={r.relevantMcq.medium}
-                          min={thresholds.minPerDifficulty}
+                          min={thresholds.minMedium}
                           target={thresholds.targetPerDifficulty}
                         />
                         <DifficultyBar
@@ -542,12 +574,15 @@ export function CoverageClient({
                           target={thresholds.targetPerDifficulty}
                         />
                       </td>
-                      <td className="px-4 py-3 text-xs text-text-muted">
+                      <td className="px-4 py-3 text-xs text-text-muted space-y-1">
                         <div className="font-medium text-slate-700">
-                          +{r.areaFallbackOnlyMcq.total} fallback
+                          +{r.areaFallbackOnlyMcq.total} fallback ({r.availableMcq.total} avail)
                         </div>
-                        <div className="text-[11px]">
-                          {r.availableMcq.total} available total
+                        <div className="space-y-0.5" title="Estimated library share for N=10 / N=20 requested MCQs">
+                          <div className="text-[10px] text-slate-500">Est. share (N=10 / 20)</div>
+                          <LibraryShareMiniRow label="E" availableCount={r.availableMcq.easy} />
+                          <LibraryShareMiniRow label="M" availableCount={r.availableMcq.medium} />
+                          <LibraryShareMiniRow label="H" availableCount={r.availableMcq.hard} />
                         </div>
                         <div className="text-[10px]">
                           may include questions from other roles in the same area
@@ -555,8 +590,13 @@ export function CoverageClient({
                       </td>
                       <td className="px-4 py-3 text-xs text-text-muted space-y-0.5">
                         {r.assessmentFlow === "CODING" && (
-                          <div className="font-medium text-slate-800">
-                            Coding: {r.relevantCodingCount}/{thresholds.minCoding}
+                          <div className="space-y-0.5">
+                            <div className="font-medium text-slate-800">
+                              Coding (E/M/H): {r.relevantCoding.easy} / {r.relevantCoding.medium} / {r.relevantCoding.hard}
+                            </div>
+                            <div className="text-[11px] text-slate-600">
+                              {r.roleSpecificCodingCount} role-specific · {r.genericLanguageCodingCount} generic language
+                            </div>
                           </div>
                         )}
                         <div>
@@ -896,8 +936,13 @@ export function CoverageClient({
             </div>
             {drawerRole && (
               <div className="space-y-4 text-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <ReadinessBadge state={drawerRole.state} />
+                  {drawerRole.assessmentFlow === "CODING" && drawerRole.codingState && (
+                    <span className="text-xs text-slate-600">
+                      MCQ mode: <strong>{COVERAGE_STATE_LABELS[drawerRole.mcqState]}</strong> · Coding mode: <strong>{COVERAGE_STATE_LABELS[drawerRole.codingState]}</strong>
+                    </span>
+                  )}
                   <StatusBadge publishStatus={drawerRole.publishStatus} active={drawerRole.active} />
                 </div>
                 <ul className="space-y-1.5 text-xs">
@@ -911,6 +956,24 @@ export function CoverageClient({
                   <li>Relevant MCQs: E {drawerRole.relevantMcq.easy} / M {drawerRole.relevantMcq.medium} / H {drawerRole.relevantMcq.hard}</li>
                   <li>Area fallback MCQs: +{drawerRole.areaFallbackOnlyMcq.total} (may include questions from other roles in the same area)</li>
                   <li>Available to candidates total: {drawerRole.availableMcq.total}</li>
+                  <li>
+                    <div className="mb-1 font-medium text-slate-700">Estimated library share (N=10 / N=20 requested MCQs):</div>
+                    <div className="space-y-0.5 pl-1">
+                      <LibraryShareMiniRow label="E" availableCount={drawerRole.availableMcq.easy} />
+                      <LibraryShareMiniRow label="M" availableCount={drawerRole.availableMcq.medium} />
+                      <LibraryShareMiniRow label="H" availableCount={drawerRole.availableMcq.hard} />
+                    </div>
+                  </li>
+                  {drawerRole.assessmentFlow === "CODING" && (
+                    <li className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1">
+                      <div className="font-medium text-slate-800">
+                        Coding (E / M / H): {drawerRole.relevantCoding.easy} / {drawerRole.relevantCoding.medium} / {drawerRole.relevantCoding.hard} (total {drawerRole.relevantCoding.total})
+                      </div>
+                      <div>Role-specific coding questions: {drawerRole.roleSpecificCodingCount}</div>
+                      <div>Generic language challenges shared by all roles (Python or JavaScript): {drawerRole.genericLanguageCodingCount}</div>
+                      <div className="text-[11px] text-text-muted">The code runner supports only JavaScript and Python.</div>
+                    </li>
+                  )}
                   <li>Draft skills: {drawerRole.draftSkills.map((s) => s.name).join(", ") || "None"}</li>
                 </ul>
                 {drawerRole.reasons.length > 0 && (
@@ -952,9 +1015,11 @@ export function CoverageClient({
             <h3 className="text-base font-semibold">Publish role package: {publishTarget.name}</h3>
             <div className="space-y-2 text-xs text-slate-700">
               <p>
-                <strong>Before:</strong> {COVERAGE_STATE_LABELS[publishTarget.state]} (E {publishTarget.relevantMcq.easy} / M {publishTarget.relevantMcq.medium} / H {publishTarget.relevantMcq.hard})
+                <strong>Before:</strong> {COVERAGE_STATE_LABELS[publishTarget.state]} (MCQ E {publishTarget.relevantMcq.easy} / M {publishTarget.relevantMcq.medium} / H {publishTarget.relevantMcq.hard}
+                {publishTarget.assessmentFlow === "CODING" ? ` · Coding E ${publishTarget.relevantCoding.easy} / M ${publishTarget.relevantCoding.medium} / H ${publishTarget.relevantCoding.hard}` : ""})
                 {" → "}
-                <strong>After:</strong> {COVERAGE_STATE_LABELS[publishTarget.postPublishState]} (E {publishTarget.postPublishMcq.easy} / M {publishTarget.postPublishMcq.medium} / H {publishTarget.postPublishMcq.hard})
+                <strong>After:</strong> {COVERAGE_STATE_LABELS[publishTarget.postPublishState]} (MCQ E {publishTarget.postPublishMcq.easy} / M {publishTarget.postPublishMcq.medium} / H {publishTarget.postPublishMcq.hard}
+                {publishTarget.assessmentFlow === "CODING" ? ` · Coding E ${publishTarget.postPublishCoding.easy} / M ${publishTarget.postPublishCoding.medium} / H ${publishTarget.postPublishCoding.hard}` : ""})
               </p>
               {publishTarget.draftSkills.length > 0 && (
                 <div className="rounded border border-border bg-slate-50 p-2.5 space-y-1">

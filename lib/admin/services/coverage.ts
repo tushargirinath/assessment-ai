@@ -12,6 +12,7 @@ import { getAdminAiBudgetStatus } from "@/lib/admin/aiBudget";
 import { getDailyAiQuotaStatus } from "@/lib/ai-quota";
 import {
   computeCoverageState,
+  estimateLibrarySharePct,
   getCoverageThresholds,
   type CoverageState,
   type CoverageThresholds,
@@ -54,6 +55,9 @@ export interface RoleCoverageRowDTO {
   availableMcq: DifficultyCounts;
   directJobTitleMcqCount: number;
   relevantCodingCount: number;
+  relevantCoding: DifficultyCounts;
+  roleSpecificCodingCount: number;
+  genericLanguageCodingCount: number;
   codingJobTitleLinksCount: number;
   liveSkillsCount: number;
   draftSkillsCount: number;
@@ -61,6 +65,8 @@ export interface RoleCoverageRowDTO {
   waitingDraftJdCount: number;
   liveLibraryJdCount: number;
   state: CoverageState;
+  mcqState: CoverageState;
+  codingState: CoverageState | null;
   reasons: string[];
 }
 
@@ -75,7 +81,10 @@ export interface RoleCoverageDetailDTO extends RoleCoverageRowDTO {
   liveSkills: Array<{ id: string; name: string }>;
   postPublishMcq: DifficultyCounts;
   postPublishCodingCount: number;
+  postPublishCoding: DifficultyCounts;
   postPublishState: CoverageState;
+  postPublishMcqState: CoverageState;
+  postPublishCodingState: CoverageState | null;
   postPublishReasons: string[];
 }
 
@@ -135,6 +144,10 @@ export interface CoverageOverviewDTO {
   thresholds: CoverageThresholds;
   liveRolesByState: Record<CoverageState, number>;
   draftRolesByState: Record<CoverageState, number>;
+  liveCodingRolesByMcqState: Record<CoverageState, number>;
+  liveCodingRolesByCodingState: Record<CoverageState, number>;
+  draftCodingRolesByMcqState: Record<CoverageState, number>;
+  draftCodingRolesByCodingState: Record<CoverageState, number>;
   zeroQuestionSkillsCount: number;
   generalPairsUnderMinCount: number;
   aiShare30dPercent: number;
@@ -180,7 +193,10 @@ interface RawRoleAgg {
   avail_medium: bigint;
   avail_hard: bigint;
   direct_jt_mcq: bigint;
-  rel_coding: bigint;
+  coding_easy: bigint;
+  coding_medium: bigint;
+  coding_hard: bigint;
+  role_specific_coding: bigint;
   jt_coding_links: bigint;
   live_skills_count: bigint;
   draft_skills_count: bigint;
@@ -228,12 +244,13 @@ async function computeAllRoleCoverageRows(
         and s.active = true
     ),
     eligible_coding as (
-      select distinct cq.id
+      select distinct cq.id, cq.difficulty
       from coding_questions cq
       join coding_question_skills cqs on cqs.coding_question_id = cq.id
       join skills s on s.id = cqs.skill_id
       where cq.publish_status = 'LIVE'
         and cq.active = true
+        and lower(cq.language) in ('javascript', 'python')
         and s.publish_status = 'LIVE'
         and s.active = true
     ),
@@ -283,8 +300,14 @@ async function computeAllRoleCoverageRows(
       group by qjt.job_title_id
     ),
     role_rel_coding as (
-      select rls.job_title_id, count(distinct ec.id) as cnt
+      select
+        rls.job_title_id,
+        count(distinct ec.id) filter (where ec.difficulty = 'EASY') as coding_easy,
+        count(distinct ec.id) filter (where ec.difficulty = 'MEDIUM') as coding_medium,
+        count(distinct ec.id) filter (where ec.difficulty = 'HARD') as coding_hard,
+        count(distinct ec.id) filter (where lower(rs.name) not in ('python', 'javascript')) as role_specific_coding
       from role_live_skills rls
+      join skills rs on rs.id = rls.skill_id
       join coding_question_skills cqs on cqs.skill_id = rls.skill_id
       join eligible_coding ec on ec.id = cqs.coding_question_id
       group by rls.job_title_id
@@ -342,7 +365,10 @@ async function computeAllRoleCoverageRows(
       coalesce(am.medium, 0)::bigint as avail_medium,
       coalesce(am.hard, 0)::bigint as avail_hard,
       coalesce(djt.cnt, 0)::bigint as direct_jt_mcq,
-      coalesce(rc.cnt, 0)::bigint as rel_coding,
+      coalesce(rc.coding_easy, 0)::bigint as coding_easy,
+      coalesce(rc.coding_medium, 0)::bigint as coding_medium,
+      coalesce(rc.coding_hard, 0)::bigint as coding_hard,
+      coalesce(rc.role_specific_coding, 0)::bigint as role_specific_coding,
       coalesce(jtc.cnt, 0)::bigint as jt_coding_links,
       coalesce(sc.live_cnt, 0)::bigint as live_skills_count,
       coalesce(sc.draft_cnt, 0)::bigint as draft_skills_count,
@@ -375,11 +401,20 @@ async function computeAllRoleCoverageRows(
       Math.max(0, avail.medium - rel.medium),
       Math.max(0, avail.hard - rel.hard)
     );
-    const relCoding = Number(r.rel_coding);
-    const { state, reasons } = computeCoverageState({
+    const relCoding = toCounts(
+      Number(r.coding_easy),
+      Number(r.coding_medium),
+      Number(r.coding_hard)
+    );
+    const roleSpecificCodingCount = Number(r.role_specific_coding);
+    const genericLanguageCodingCount = Math.max(
+      0,
+      relCoding.total - roleSpecificCodingCount
+    );
+    const { state, reasons, mcqState, codingState } = computeCoverageState({
       flow: r.assessment_flow,
       relevantMcq: rel,
-      codingCount: relCoding,
+      relevantCoding: relCoding,
       thresholds,
     });
 
@@ -399,7 +434,10 @@ async function computeAllRoleCoverageRows(
       areaFallbackOnlyMcq: fallback,
       availableMcq: avail,
       directJobTitleMcqCount: Number(r.direct_jt_mcq),
-      relevantCodingCount: relCoding,
+      relevantCodingCount: relCoding.total,
+      relevantCoding: relCoding,
+      roleSpecificCodingCount,
+      genericLanguageCodingCount,
       codingJobTitleLinksCount: Number(r.jt_coding_links),
       liveSkillsCount: Number(r.live_skills_count),
       draftSkillsCount: Number(r.draft_skills_count),
@@ -407,6 +445,8 @@ async function computeAllRoleCoverageRows(
       waitingDraftJdCount: Number(r.waiting_draft_jds),
       liveLibraryJdCount: Number(r.live_lib_jds),
       state,
+      mcqState,
+      codingState,
       reasons,
     };
   });
@@ -793,11 +833,42 @@ export async function getSharedCoverageOverview(
     USABLE: 0,
     NOT_READY: 0,
   };
+  const liveCodingRolesByMcqState: Record<CoverageState, number> = {
+    READY: 0,
+    USABLE: 0,
+    NOT_READY: 0,
+  };
+  const liveCodingRolesByCodingState: Record<CoverageState, number> = {
+    READY: 0,
+    USABLE: 0,
+    NOT_READY: 0,
+  };
+  const draftCodingRolesByMcqState: Record<CoverageState, number> = {
+    READY: 0,
+    USABLE: 0,
+    NOT_READY: 0,
+  };
+  const draftCodingRolesByCodingState: Record<CoverageState, number> = {
+    READY: 0,
+    USABLE: 0,
+    NOT_READY: 0,
+  };
 
   for (const r of roles) {
     if (!r.active) continue;
-    if (r.publishStatus === "LIVE") liveRolesByState[r.state]++;
-    else if (r.publishStatus === "DRAFT") draftRolesByState[r.state]++;
+    if (r.publishStatus === "LIVE") {
+      liveRolesByState[r.state]++;
+      if (r.assessmentFlow === "CODING" && r.codingState) {
+        liveCodingRolesByMcqState[r.mcqState]++;
+        liveCodingRolesByCodingState[r.codingState]++;
+      }
+    } else if (r.publishStatus === "DRAFT") {
+      draftRolesByState[r.state]++;
+      if (r.assessmentFlow === "CODING" && r.codingState) {
+        draftCodingRolesByMcqState[r.mcqState]++;
+        draftCodingRolesByCodingState[r.codingState]++;
+      }
+    }
   }
 
   const zeroQuestionSkillsCount = skills.filter(
@@ -816,6 +887,10 @@ export async function getSharedCoverageOverview(
     thresholds,
     liveRolesByState,
     draftRolesByState,
+    liveCodingRolesByMcqState,
+    liveCodingRolesByCodingState,
+    draftCodingRolesByMcqState,
+    draftCodingRolesByCodingState,
     zeroQuestionSkillsCount,
     generalPairsUnderMinCount,
     aiShare30dPercent: ai30.overall.aiPercent,
@@ -985,7 +1060,9 @@ export async function getRoleCoverageDetail(
         easy: bigint;
         medium: bigint;
         hard: bigint;
-        coding: bigint;
+        coding_easy: bigint;
+        coding_medium: bigint;
+        coding_hard: bigint;
       }>
     >`
       with post_skills as (
@@ -1024,17 +1101,21 @@ export async function getRoleCoverageDetail(
           and ((s.publish_status = 'LIVE' and s.active = true) or s.id in (select skill_id from post_skills))
       ),
       post_coding as (
-        select distinct cq.id
+        select distinct cq.id, cq.difficulty
         from coding_questions cq
         join coding_question_skills cqs on cqs.coding_question_id = cq.id
         join post_skills ps on ps.skill_id = cqs.skill_id
-        where cq.publish_status = 'LIVE' and cq.active = true
+        where cq.publish_status = 'LIVE'
+          and cq.active = true
+          and lower(cq.language) in ('javascript', 'python')
       )
       select
         (select count(*) filter (where difficulty = 'EASY') from post_mcq)::bigint as easy,
         (select count(*) filter (where difficulty = 'MEDIUM') from post_mcq)::bigint as medium,
         (select count(*) filter (where difficulty = 'HARD') from post_mcq)::bigint as hard,
-        (select count(*) from post_coding)::bigint as coding
+        (select count(*) filter (where difficulty = 'EASY') from post_coding)::bigint as coding_easy,
+        (select count(*) filter (where difficulty = 'MEDIUM') from post_coding)::bigint as coding_medium,
+        (select count(*) filter (where difficulty = 'HARD') from post_coding)::bigint as coding_hard
     `,
   ]);
 
@@ -1044,11 +1125,16 @@ export async function getRoleCoverageDetail(
     Number(pc?.medium ?? 0),
     Number(pc?.hard ?? 0)
   );
-  const postPublishCodingCount = Number(pc?.coding ?? 0);
+  const postPublishCoding = toCounts(
+    Number(pc?.coding_easy ?? 0),
+    Number(pc?.coding_medium ?? 0),
+    Number(pc?.coding_hard ?? 0)
+  );
+  const postPublishCodingCount = postPublishCoding.total;
   const postEval = computeCoverageState({
     flow: base.assessmentFlow,
     relevantMcq: postPublishMcq,
-    codingCount: postPublishCodingCount,
+    relevantCoding: postPublishCoding,
     thresholds,
   });
 
@@ -1078,7 +1164,10 @@ export async function getRoleCoverageDetail(
     liveSkills,
     postPublishMcq,
     postPublishCodingCount,
+    postPublishCoding,
     postPublishState: postEval.state,
+    postPublishMcqState: postEval.mcqState,
+    postPublishCodingState: postEval.codingState,
     postPublishReasons: postEval.reasons,
   };
 }
@@ -1189,30 +1278,41 @@ export async function exportCoverageGapsCsv(
     const all = await computeAllRoleCoverageRows(db);
     const filtered = filterAndSortRoles(all, filters as CoverageRolesQueryInput);
     for (const r of filtered) {
-      if (r.assessmentFlow === "CODING") {
+      for (const [diff, cur, avail] of [
+        ["EASY", r.relevantMcq.easy, r.availableMcq.easy],
+        ["MEDIUM", r.relevantMcq.medium, r.availableMcq.medium],
+        ["HARD", r.relevantMcq.hard, r.availableMcq.hard],
+      ] as const) {
         rows.push([
-          "CODING",
+          "MCQ",
           "Role",
           r.name,
-          "ALL",
-          r.relevantCodingCount,
-          thresholds.minCoding,
-          Math.max(0, thresholds.minCoding - r.relevantCodingCount),
+          diff,
+          cur,
+          thresholds.targetPerDifficulty,
+          Math.max(0, thresholds.targetPerDifficulty - cur),
+          avail,
+          `${estimateLibrarySharePct(avail, 10)}%`,
+          `${estimateLibrarySharePct(avail, 20)}%`,
         ]);
-      } else {
+      }
+      if (r.assessmentFlow === "CODING") {
         for (const [diff, cur] of [
-          ["EASY", r.relevantMcq.easy],
-          ["MEDIUM", r.relevantMcq.medium],
-          ["HARD", r.relevantMcq.hard],
+          ["EASY", r.relevantCoding.easy],
+          ["MEDIUM", r.relevantCoding.medium],
+          ["HARD", r.relevantCoding.hard],
         ] as const) {
           rows.push([
-            "MCQ",
+            "CODING",
             "Role",
             r.name,
             diff,
             cur,
-            thresholds.targetPerDifficulty,
-            Math.max(0, thresholds.targetPerDifficulty - cur),
+            thresholds.minCodingPerDifficulty,
+            Math.max(0, thresholds.minCodingPerDifficulty - cur),
+            "",
+            "",
+            "",
           ]);
         }
       }
@@ -1234,6 +1334,9 @@ export async function exportCoverageGapsCsv(
           cur,
           thresholds.targetPerDifficulty,
           sh,
+          cur,
+          `${estimateLibrarySharePct(cur, 10)}%`,
+          `${estimateLibrarySharePct(cur, 20)}%`,
         ]);
       }
       if (rows.length >= MAX_EXPORT_ROWS) break;
@@ -1255,6 +1358,9 @@ export async function exportCoverageGapsCsv(
           cur,
           thresholds.targetPerDifficulty,
           Math.max(0, thresholds.targetPerDifficulty - cur),
+          "",
+          "",
+          "",
         ]);
       }
       if (rows.length >= MAX_EXPORT_ROWS) break;
@@ -1263,7 +1369,18 @@ export async function exportCoverageGapsCsv(
 
   const trimmed = rows.slice(0, MAX_EXPORT_ROWS);
   const csv = buildInjectionSafeCsv(
-    ["kind", "scope_type", "name", "difficulty", "current", "target", "shortage"],
+    [
+      "kind",
+      "scope_type",
+      "name",
+      "difficulty",
+      "current",
+      "target",
+      "shortage",
+      "available_with_fallback",
+      "library_share_10_pct",
+      "library_share_20_pct",
+    ],
     trimmed.map((row) => row.map((cell) => String(cell)))
   );
 
@@ -1397,7 +1514,14 @@ export async function publishRolePackage(
 
     // Recompute readiness AS IF draftActiveSkills were LIVE
     const postCounts = await tx.$queryRaw<
-      Array<{ easy: bigint; medium: bigint; hard: bigint; coding: bigint }>
+      Array<{
+        easy: bigint;
+        medium: bigint;
+        hard: bigint;
+        coding_easy: bigint;
+        coding_medium: bigint;
+        coding_hard: bigint;
+      }>
     >`
       with post_skills as (
         select jts.skill_id
@@ -1435,17 +1559,21 @@ export async function publishRolePackage(
           and ((s.publish_status = 'LIVE' and s.active = true) or s.id in (select skill_id from post_skills))
       ),
       post_coding as (
-        select distinct cq.id
+        select distinct cq.id, cq.difficulty
         from coding_questions cq
         join coding_question_skills cqs on cqs.coding_question_id = cq.id
         join post_skills ps on ps.skill_id = cqs.skill_id
-        where cq.publish_status = 'LIVE' and cq.active = true
+        where cq.publish_status = 'LIVE'
+          and cq.active = true
+          and lower(cq.language) in ('javascript', 'python')
       )
       select
         (select count(*) filter (where difficulty = 'EASY') from post_mcq)::bigint as easy,
         (select count(*) filter (where difficulty = 'MEDIUM') from post_mcq)::bigint as medium,
         (select count(*) filter (where difficulty = 'HARD') from post_mcq)::bigint as hard,
-        (select count(*) from post_coding)::bigint as coding
+        (select count(*) filter (where difficulty = 'EASY') from post_coding)::bigint as coding_easy,
+        (select count(*) filter (where difficulty = 'MEDIUM') from post_coding)::bigint as coding_medium,
+        (select count(*) filter (where difficulty = 'HARD') from post_coding)::bigint as coding_hard
     `;
 
     const pc = postCounts[0];
@@ -1454,11 +1582,16 @@ export async function publishRolePackage(
       Number(pc?.medium ?? 0),
       Number(pc?.hard ?? 0)
     );
-    const postCoding = Number(pc?.coding ?? 0);
+    const postCodingCounts = toCounts(
+      Number(pc?.coding_easy ?? 0),
+      Number(pc?.coding_medium ?? 0),
+      Number(pc?.coding_hard ?? 0)
+    );
+    const postCoding = postCodingCounts.total;
     const postEval = computeCoverageState({
       flow: role.assessment_flow,
       relevantMcq: postMcq,
-      codingCount: postCoding,
+      relevantCoding: postCodingCounts,
       thresholds,
     });
 

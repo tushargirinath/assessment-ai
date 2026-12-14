@@ -50,7 +50,9 @@ vi.mock("@/lib/db", () => ({
 
 import {
   computeCoverageState,
+  estimateLibrarySharePct,
   getCoverageThresholds,
+  lowerCoverageState,
 } from "@/lib/admin/coverage/definitions";
 import {
   exportCoverageGapsCsv,
@@ -75,54 +77,83 @@ const ADD_ONLY_ADMIN = {
 };
 
 describe("Admin Prompt 11: Coverage Definitions & Thresholds", () => {
-  it("computes READY, USABLE, NOT_READY for MCQ and CODING roles", () => {
+  it("computes READY, USABLE, NOT_READY for MCQ and CODING roles (lower of MCQ & Coding)", () => {
+    // Non-coding: READY at >=5 E/H and >=8 M
     expect(
       computeCoverageState({
         flow: "BASIC_SKILLS_MCQ",
-        relevantMcq: { easy: 10, medium: 10, hard: 10, total: 30 },
-        codingCount: 0,
+        relevantMcq: { easy: 5, medium: 8, hard: 5, total: 18 },
       }).state
     ).toBe("READY");
 
+    // Non-coding: USABLE at total >= 15 and medium >= 8, even if hard < 5
     expect(
       computeCoverageState({
         flow: "BASIC_SKILLS_MCQ",
-        relevantMcq: { easy: 15, medium: 10, hard: 5, total: 30 },
-        codingCount: 0,
+        relevantMcq: { easy: 5, medium: 8, hard: 2, total: 15 },
       }).state
     ).toBe("USABLE");
 
+    // Non-coding: NOT_READY if medium < 8 even when total >= 15
     expect(
       computeCoverageState({
         flow: "BASIC_SKILLS_MCQ",
-        relevantMcq: { easy: 20, medium: 8, hard: 5, total: 33 },
-        codingCount: 0,
+        relevantMcq: { easy: 8, medium: 7, hard: 5, total: 20 },
       }).state
     ).toBe("NOT_READY");
 
-    expect(
-      computeCoverageState({
-        flow: "CODING",
-        relevantMcq: { easy: 0, medium: 0, hard: 0, total: 0 },
-        codingCount: 2,
-      }).state
-    ).toBe("NOT_READY");
+    // CODING role with strong coding (3/3/3) but weak MCQ (1/2/1) -> NOT_READY (lower of the two)
+    const strongCodingWeakMcq = computeCoverageState({
+      flow: "CODING",
+      relevantMcq: { easy: 1, medium: 2, hard: 1, total: 4 },
+      relevantCoding: { easy: 3, medium: 3, hard: 3, total: 9 },
+    });
+    expect(strongCodingWeakMcq.codingState).toBe("READY");
+    expect(strongCodingWeakMcq.mcqState).toBe("NOT_READY");
+    expect(strongCodingWeakMcq.state).toBe("NOT_READY");
 
-    expect(
-      computeCoverageState({
-        flow: "CODING",
-        relevantMcq: { easy: 0, medium: 0, hard: 0, total: 0 },
-        codingCount: 3,
-      }).state
-    ).toBe("READY");
+    // Python-only role with Hard coding = 2 (E=3, M=3, H=2, total=8) -> Coding is USABLE, not READY
+    const pythonHard2 = computeCoverageState({
+      flow: "CODING",
+      relevantMcq: { easy: 6, medium: 9, hard: 5, total: 20 },
+      relevantCoding: { easy: 3, medium: 3, hard: 2, total: 8 },
+    });
+    expect(pythonHard2.mcqState).toBe("READY");
+    expect(pythonHard2.codingState).toBe("USABLE");
+    expect(pythonHard2.state).toBe("USABLE");
+
+    // Overall state is always the lower of MCQ and Coding
+    expect(lowerCoverageState("READY", "USABLE")).toBe("USABLE");
+    expect(lowerCoverageState("USABLE", "NOT_READY")).toBe("NOT_READY");
+    expect(lowerCoverageState("READY", "READY")).toBe("READY");
+
+    const bothReady = computeCoverageState({
+      flow: "CODING",
+      relevantMcq: { easy: 5, medium: 8, hard: 5, total: 18 },
+      relevantCoding: { easy: 3, medium: 3, hard: 3, total: 9 },
+    });
+    expect(bothReady.state).toBe("READY");
+  });
+
+  it("estimates library share percentage for N=10 and N=20", () => {
+    expect(estimateLibrarySharePct(0, 10)).toBe(0);
+    expect(estimateLibrarySharePct(5, 10)).toBe(50);
+    expect(estimateLibrarySharePct(15, 10)).toBe(100);
+    expect(estimateLibrarySharePct(5, 20)).toBe(25);
   });
 
   it("reads thresholds from environment variables", () => {
-    const prev = process.env.COVERAGE_MIN_CODING;
+    const prevCoding = process.env.COVERAGE_MIN_CODING;
+    const prevMed = process.env.COVERAGE_MIN_MEDIUM;
     process.env.COVERAGE_MIN_CODING = "7";
-    expect(getCoverageThresholds().minCoding).toBe(7);
-    if (prev === undefined) delete process.env.COVERAGE_MIN_CODING;
-    else process.env.COVERAGE_MIN_CODING = prev;
+    process.env.COVERAGE_MIN_MEDIUM = "9";
+    const t = getCoverageThresholds();
+    expect(t.minCoding).toBe(7);
+    expect(t.minMedium).toBe(9);
+    if (prevCoding === undefined) delete process.env.COVERAGE_MIN_CODING;
+    else process.env.COVERAGE_MIN_CODING = prevCoding;
+    if (prevMed === undefined) delete process.env.COVERAGE_MIN_MEDIUM;
+    else process.env.COVERAGE_MIN_MEDIUM = prevMed;
   });
 });
 
@@ -241,6 +272,7 @@ describe("Admin Prompt 11: Privacy, Caching, Export & Publish Package", () => {
       roleUpdatedAt?: Date | null;
       areaLive?: boolean;
       postEasy?: number;
+      postMedium?: number;
       failAudit?: boolean;
     }) => {
       const skillUpdate = vi.fn(async () => ({}));
@@ -272,9 +304,11 @@ describe("Admin Prompt 11: Privacy, Caching, Export & Publish Package", () => {
                 .mockResolvedValueOnce([
                   {
                     easy: BigInt(opts.postEasy ?? 10),
-                    medium: BigInt(10),
+                    medium: BigInt(opts.postMedium ?? 10),
                     hard: BigInt(10),
-                    coding: BigInt(0),
+                    coding_easy: BigInt(0),
+                    coding_medium: BigInt(0),
+                    coding_hard: BigInt(0),
                   },
                 ]),
               areaOfInterest: {
@@ -353,12 +387,12 @@ describe("Admin Prompt 11: Privacy, Caching, Export & Publish Package", () => {
         FULL_ADMIN,
         "job-1",
         { expectedUpdatedAt: null, confirmName: "Test Role" },
-        makeTxDb({ postEasy: 2 }).db as never
+        makeTxDb({ postEasy: 2, postMedium: 2 }).db as never
       )
     ).rejects.toThrow(/NOT READY/i);
 
     // Forced publish requires PUBLISH ANYWAY, writes SKILL_PUBLISH + JOB_TITLE_PUBLISH + PUBLISH_PACKAGE, skips archived skill
-    const good = makeTxDb({ postEasy: 2 });
+    const good = makeTxDb({ postEasy: 2, postMedium: 2 });
     const res = await publishRolePackage(
       FULL_ADMIN,
       "job-1",

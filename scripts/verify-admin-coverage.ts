@@ -110,6 +110,7 @@ async function main() {
         where: {
           publish_status: "LIVE",
           active: true,
+          language: { in: ["javascript", "python"], mode: "insensitive" },
           codingQuestionSkills: { some: { skillId: { in: poolIds }, skill: { is: liveSkill } } },
         },
       });

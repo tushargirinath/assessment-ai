@@ -101,7 +101,7 @@ Bulk SQL additions (such as [010_add_roles_and_skills.sql](file:///c:/Users/Tush
 
 - **Drafts first:** New roles and skills are inserted with `publish_status = 'DRAFT'`, `published_at = null`, and `created_by` set to the admin's `profiles.id` (never `null`, so seed-integrity checks remain untouched).
 - **Audit rows:** Every inserted row and rollback writes an entry to `admin_audit_log` (which is append-only; rollbacks append a `DELETE` summary row rather than deleting audit rows).
-- **Publish later:** Use the admin UI or [010_publish.sql](file:///c:/Users/Tushar%20D%20C/Desktop/Projects/assessment-ai/db/010_publish.sql) role-by-role after questions are imported. Skills must be `LIVE` before their linked questions become eligible for candidates.
+- **Publish later (recommended: in-app Publish role package):** Use **Publish role package** in `/admin/coverage` (recommended) to publish a role and its active `DRAFT` skills together using the calibrated coverage thresholds. [010_publish.sql](file:///c:/Users/Tushar%20D%20C/Desktop/Projects/assessment-ai/db/010_publish.sql) remains available for bulk SQL publishing, but enforces its own stricter gate (`30` MCQ / `3` coding). Skills must be `LIVE` before their linked questions become eligible for candidates.
 - **Manual execution only:** Bulk SQL and migrations must **never** be executed automatically against the database; always write/review the SQL file first and wait for an explicit **`applied`** confirmation.
 
 ---
@@ -141,9 +141,14 @@ Admin MFA uses Supabase Auth TOTP (`ADMIN_REQUIRE_MFA`, opt-in, default `"0"` in
 - **Eligible questions:** `publish_status = 'LIVE'`, `active = true`, and tagged with at least one `LIVE` (`active = true`) skill.
 - **Role pool (`RELEVANT`):** Questions tagged with at least one `LIVE` skill from `job_title_skills UNION live library jd_skills`, plus questions linked directly via `question_job_titles` (each question counted once). Area-fallback-only questions (`question_areas`) are shown separately and do not count toward readiness.
 - **Thresholds (env-configurable):**
-  - `COVERAGE_MIN_PER_DIFFICULTY` (default `10`)
+  - `COVERAGE_MIN_PER_DIFFICULTY` (default `5`)
   - `COVERAGE_TARGET_PER_DIFFICULTY` (default `25`)
-  - `COVERAGE_MIN_TOTAL_MCQ` (default `30`)
+  - `COVERAGE_MIN_TOTAL_MCQ` (default `15`)
+  - `COVERAGE_MIN_MEDIUM` (default `8`)
   - `COVERAGE_MIN_CODING` (default `3`)
-- **States:** `Ready` (every difficulty ≥ minimum; for `CODING` roles, coding count ≥ `COVERAGE_MIN_CODING`), `Usable` (non-coding total ≥ `COVERAGE_MIN_TOTAL_MCQ` and `MEDIUM` ≥ minimum), `Not ready` (otherwise).
+  - `COVERAGE_MIN_CODING_PER_DIFFICULTY` (default `3`)
+- **States:**
+  - **MCQ mode:** `Ready` (`EASY` ≥ `COVERAGE_MIN_PER_DIFFICULTY`, `MEDIUM` ≥ max(`COVERAGE_MIN_PER_DIFFICULTY`, `COVERAGE_MIN_MEDIUM`), `HARD` ≥ `COVERAGE_MIN_PER_DIFFICULTY`), `Usable` (total ≥ `COVERAGE_MIN_TOTAL_MCQ` and `MEDIUM` ≥ `COVERAGE_MIN_MEDIUM`), `Not ready` (otherwise).
+  - **Coding mode (`CODING` roles only, `javascript`/`python`):** `Ready` (`EASY`, `MEDIUM`, `HARD` each ≥ `COVERAGE_MIN_CODING_PER_DIFFICULTY`), `Usable` (total ≥ `COVERAGE_MIN_CODING` and `MEDIUM` ≥ `3`), `Not ready` (otherwise).
+  - **Overall state for `CODING` roles:** the **lower** of MCQ mode and Coding mode (`Ready` > `Usable` > `Not ready`), used by **Publish role package**.
 - **Publish role package:** Full admins can publish a role together with its active `DRAFT` skills in one transaction from `/admin/coverage`. Draft job descriptions and draft questions are **not** published by this action.

@@ -291,6 +291,14 @@ export default async function AdminDashboardPage() {
                     {coverage.liveRolesByState.USABLE} Usable ·{" "}
                     {coverage.liveRolesByState.NOT_READY} Not ready
                   </div>
+                  <div className="mt-1 text-[11px] text-text-muted">
+                    Coding roles — MCQ: {coverage.liveCodingRolesByMcqState.READY}R /{" "}
+                    {coverage.liveCodingRolesByMcqState.USABLE}U /{" "}
+                    {coverage.liveCodingRolesByMcqState.NOT_READY}NR · Coding:{" "}
+                    {coverage.liveCodingRolesByCodingState.READY}R /{" "}
+                    {coverage.liveCodingRolesByCodingState.USABLE}U /{" "}
+                    {coverage.liveCodingRolesByCodingState.NOT_READY}NR
+                  </div>
                 </Link>
 
                 <Link
@@ -302,6 +310,14 @@ export default async function AdminDashboardPage() {
                     {coverage.draftRolesByState.READY} Ready ·{" "}
                     {coverage.draftRolesByState.USABLE} Usable ·{" "}
                     {coverage.draftRolesByState.NOT_READY} Not ready
+                  </div>
+                  <div className="mt-1 text-[11px] text-text-muted">
+                    Coding roles — MCQ: {coverage.draftCodingRolesByMcqState.READY}R /{" "}
+                    {coverage.draftCodingRolesByMcqState.USABLE}U /{" "}
+                    {coverage.draftCodingRolesByMcqState.NOT_READY}NR · Coding:{" "}
+                    {coverage.draftCodingRolesByCodingState.READY}R /{" "}
+                    {coverage.draftCodingRolesByCodingState.USABLE}U /{" "}
+                    {coverage.draftCodingRolesByCodingState.NOT_READY}NR
                   </div>
                 </Link>
 
