@@ -34,6 +34,15 @@
     },
     "app/api/admin/imports/[jobId]/commit/route.ts": {
       "maxDuration": 120
+    },
+    "app/api/admin/imports/quick/route.ts": {
+      "maxDuration": 120
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

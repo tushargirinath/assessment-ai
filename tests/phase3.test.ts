@@ -120,10 +120,12 @@ describe("Phase 3 - JD, Skill Extraction & AI Service Integration", () => {
   describe("AI Rate Limiting (Amendment 7)", () => {
     beforeEach(() => {
       process.env.AI_RATE_LIMIT_PER_HOUR = "10";
+      process.env.CANDIDATE_AI_REQUESTS_PER_USER_PER_DAY = "20";
     });
 
     afterEach(() => {
       delete process.env.AI_RATE_LIMIT_PER_HOUR;
+      delete process.env.CANDIDATE_AI_REQUESTS_PER_USER_PER_DAY;
     });
 
     it("allows up to 10 AI requests per user within an hour", async () => {

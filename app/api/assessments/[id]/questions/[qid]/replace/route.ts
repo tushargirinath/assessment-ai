@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { aiClient } from "@/lib/ai-client";
-import { checkUserAiRateLimit } from "@/lib/rate-limit";
+import {
+  checkUserAiRateLimit,
+  checkUserReplaceRateLimit,
+  rateLimitResponse,
+} from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 import { selectQuestions, shuffleAiQuestionOptions } from "@/lib/selection/selectQuestions";
 import { canReplace } from "@/lib/assessment-state";
 import { buildQuestionPreviewDTO } from "@/lib/dto/question.dto";
@@ -15,6 +20,11 @@ export async function POST(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const replaceRl = await checkUserReplaceRateLimit(user.id);
+    if (!replaceRl.allowed) {
+      return rateLimitResponse(replaceRl.resetTimeMs);
     }
 
     const { id, qid } = await params;
@@ -278,11 +288,7 @@ export async function POST(
       success: true,
       question: buildQuestionPreviewDTO(updated),
     });
-  } catch (err: any) {
-    console.error("Error replacing question:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to replace question" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "POST /api/assessments/[id]/questions/[qid]/replace", "Failed to replace question");
   }
 }

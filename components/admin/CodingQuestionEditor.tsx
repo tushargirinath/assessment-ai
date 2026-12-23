@@ -391,9 +391,9 @@ export function CodingQuestionEditor({
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                 question.verificationState === "VERIFIED"
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  ? "bg-blue-50 text-blue-700 border border-blue-200"
                   : question.verificationState === "NEEDS_REVERIFICATION"
-                    ? "bg-amber-50 text-amber-700 border border-amber-200"
+                    ? "bg-surface text-slate-800 border border-blue-200"
                     : "bg-slate-100 text-slate-700 border border-slate-200"
               }`}
             >
@@ -496,13 +496,13 @@ export function CodingQuestionEditor({
         <div
           className={`rounded-card border p-4 space-y-2 ${
             verifyResult.verified
-              ? "border-emerald-200 bg-emerald-50"
+              ? "border-blue-200 bg-blue-50"
               : "border-red-200 bg-red-50"
           }`}
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
             {verifyResult.verified ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+              <CheckCircle2 className="h-4 w-4 text-blue-700" />
             ) : (
               <XCircle className="h-4 w-4 text-red-700" />
             )}
@@ -544,7 +544,7 @@ export function CodingQuestionEditor({
                 className={`flex items-start gap-2 text-xs ${
                   issue.severity === "BLOCKER"
                     ? "text-red-700"
-                    : "text-amber-700"
+                    : "text-slate-700"
                 }`}
               >
                 {issue.severity === "BLOCKER" ? (

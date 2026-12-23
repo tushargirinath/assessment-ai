@@ -79,6 +79,7 @@ The FastAPI AI service is **stateless** (no `DATABASE_URL` or local database) an
 | `AI_REQUESTS_PER_DAY` | Config | `40` *(global daily free-tier AI request cap, resets 00:00 UTC)* |
 | `AI_RATE_LIMIT_PER_HOUR` | Config | `30` *(per-user AI calls per hour)* |
 | `CODING_RATE_LIMIT_PER_10_MIN` | Config | `30` *(per-user coding runs per 10 minutes)* |
+| `CRON_SECRET` | **Secret** | Strong random secret; Vercel sends `Authorization: Bearer <CRON_SECRET>` to `/api/cron/cleanup` |
 
 ---
 
@@ -97,6 +98,15 @@ Once Vercel gives you your production URL (e.g. `https://assessment-ai.vercel.ap
    http://localhost:3000/**
    ```
 4. Save changes.
+
+---
+
+## Step 6: Daily Cleanup Cron (`vercel.json`)
+
+`vercel.json` schedules `GET /api/cron/cleanup` daily at `0 3 * * *` (03:00 UTC, Hobby plan limit):
+- Set `CRON_SECRET` in **Vercel Dashboard → Settings → Environment Variables** (Vercel automatically sends `Authorization: Bearer <CRON_SECRET>` on cron invocations).
+- It deletes at most `1,000` rows per table per run: empty `CONFIGURING` assessments `> 30` days old, `VALIDATED` import jobs `> 7` days old, and `user_rate_limits` events `> 48` hours old.
+- **How to confirm it ran:** Open **Vercel Dashboard → Project → Settings → Cron Jobs** (or **Logs** and filter `/api/cron/cleanup`) and verify a `200` response logging `[cron/cleanup]` counts.
 
 ---
 

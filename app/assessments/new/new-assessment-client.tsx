@@ -56,9 +56,13 @@ function prefetchAreaJobTitles(slug: string) {
 
 interface NewAssessmentClientProps {
   userEmail?: string | null;
+  codingRequiresLibrary?: boolean;
 }
 
-export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
+export function NewAssessmentClient({
+  userEmail,
+  codingRequiresLibrary = true,
+}: NewAssessmentClientProps) {
   const router = useRouter();
 
   // Catalog state
@@ -72,6 +76,7 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
   const [jobTitles, setJobTitles] = React.useState<JobTitleDTO[]>([]);
   const [loadingJobTitles, setLoadingJobTitles] = React.useState(false);
   const [selectedJobTitle, setSelectedJobTitle] = React.useState<JobTitleDTO | null>(null);
+  const [codingAvailableForRole, setCodingAvailableForRole] = React.useState<boolean | null>(null);
 
   // Flow & Form state
   const [isCustom, setIsCustom] = React.useState(false);
@@ -281,7 +286,25 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
     setIsCustom(false);
     setSelectedSkills([]);
     setSubmitError(null);
-    if (jt.assessmentFlow === "CODING" && runnerReady) {
+    setCodingAvailableForRole(null);
+
+    if (jt.supportsCodingMode) {
+      fetch(`/api/catalog/job-titles/${encodeURIComponent(jt.slug)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const avail = Boolean(data?.jobTitle?.codingAvailable);
+          setCodingAvailableForRole(avail);
+          if (codingRequiresLibrary && !avail) {
+            setMode("MCQ");
+            setRequestedCount(QUESTION_LIMITS.MCQ.default);
+          }
+        })
+        .catch(() => {
+          // Keep current state on transient lookup error; server validates on submit
+        });
+    }
+
+    if (jt.assessmentFlow === "CODING" && runnerReady && (!codingRequiresLibrary || jt.codingAvailable !== false)) {
       setMode("CODING");
       setRequestedCount(QUESTION_LIMITS.CODING.default);
     } else {
@@ -570,42 +593,50 @@ export function NewAssessmentClient({ userEmail }: NewAssessmentClientProps) {
                           <label className="block text-sm font-medium text-slate-700">
                             Assessment mode
                           </label>
-                          <div className="grid grid-cols-2 gap-3">
-                            <button
-                              type="button"
-                              onClick={() => setMode("MCQ")}
-                              className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm font-medium transition-all ${
-                                mode === "MCQ"
-                                  ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
-                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                              }`}
-                            >
-                              <FileQuestion className="h-4 w-4" />
-                              <span>Multiple choice (MCQ)</span>
-                            </button>
+                          {codingRequiresLibrary && codingAvailableForRole === false ? (
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                              <span className="font-medium text-slate-800">Multiple choice (MCQ)</span> — Coding challenges for this role are not available yet.
+                            </div>
+                          ) : (
+                            <>
+                              <div className="grid grid-cols-2 gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setMode("MCQ")}
+                                  className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm font-medium transition-all ${
+                                    mode === "MCQ"
+                                      ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
+                                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <FileQuestion className="h-4 w-4" />
+                                  <span>Multiple choice (MCQ)</span>
+                                </button>
 
-                            <button
-                              type="button"
-                              disabled={!runnerReady}
-                              onClick={() => {
-                                if (runnerReady) setMode("CODING");
-                              }}
-                              className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm font-medium transition-all ${
-                                !runnerReady
-                                  ? "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70"
-                                  : mode === "CODING"
-                                  ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
-                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                              }`}
-                            >
-                              <Code className="h-4 w-4" />
-                              <span>Coding assessment</span>
-                            </button>
-                          </div>
-                          {!runnerReady && (
-                            <p className="text-xs text-slate-500">
-                              Coding assessments are not available right now.
-                            </p>
+                                <button
+                                  type="button"
+                                  disabled={!runnerReady}
+                                  onClick={() => {
+                                    if (runnerReady) setMode("CODING");
+                                  }}
+                                  className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-sm font-medium transition-all ${
+                                    !runnerReady
+                                      ? "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed opacity-70"
+                                      : mode === "CODING"
+                                      ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
+                                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <Code className="h-4 w-4" />
+                                  <span>Coding assessment</span>
+                                </button>
+                              </div>
+                              {!runnerReady && (
+                                <p className="text-xs text-slate-500">
+                                  Coding assessments are not available right now.
+                                </p>
+                              )}
+                            </>
                           )}
                         </div>
                       )}

@@ -1,7 +1,6 @@
-fastapi==0.122.0
+fastapi==0.168.0
 uvicorn[standard]==0.38.0
 pydantic==2.12.4
-python-dotenv==1.1.0
+python-dotenv==1.2.4
 openai==2.30.0
-pytest==9.0.2
 httpx==0.28.1

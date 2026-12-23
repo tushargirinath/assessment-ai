@@ -518,7 +518,7 @@ export function JobTitleDetailClient({
               Readiness checklist
             </h2>
             {readiness.issues.length === 0 ? (
-              <div className="flex items-start gap-2 rounded-card border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+              <div className="flex items-start gap-2 rounded-card border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>All readiness checks passed. Ready for candidates.</span>
               </div>
@@ -530,7 +530,7 @@ export function JobTitleDetailClient({
                     className={`flex items-start gap-2 rounded-card border p-3 text-xs ${
                       issue.severity === "BLOCKER"
                         ? "border-red-200 bg-red-50 text-red-800"
-                        : "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-blue-200 bg-surface text-slate-800"
                     }`}
                   >
                     {issue.severity === "BLOCKER" ? (
@@ -685,7 +685,7 @@ export function JobTitleDetailClient({
                 className={
                   issue.severity === "BLOCKER"
                     ? "font-medium text-red-700"
-                    : "text-amber-800"
+                    : "text-slate-700"
                 }
               >
                 [{issue.severity === "BLOCKER" ? "Blocker" : "Warning"}]{" "}

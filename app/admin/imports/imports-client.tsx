@@ -2,251 +2,317 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
+  AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
+  Eye,
   FileSpreadsheet,
+  Rocket,
   RotateCcw,
+  Trash2,
   Upload,
-  XCircle,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { InlineAlert } from "@/components/admin/InlineAlert";
+import { SideDrawer } from "@/components/admin/SideDrawer";
 import { useToast } from "@/components/admin/Toast";
+import { Button } from "@/components/ui/button";
 import type {
-  CatalogMappingChoice,
-  ImportCommitResultDTO,
-  ImportJobDetailDTO,
   ImportJobListItemDTO,
-  ImportKind,
-  ImportRowStatus,
+  ImportPublishPreviewDTO,
   ImportUndoResultDTO,
-  ImportValidationSummaryDTO,
-  SkillMappingChoice,
-  UnresolvedTagItemDTO,
 } from "@/lib/admin/dto/imports";
-import { IMPORT_COLUMN_SPECS } from "@/lib/admin/imports/columns";
+import type { SaveAsMode, ShuffleMode } from "@/lib/admin/imports/quick";
+import type {
+  QuickImportMappingNote,
+  QuickImportResultDTO,
+  SpotCheckQuestionDTO,
+} from "@/lib/admin/services/quickImport";
 
-export interface ImportsClientProps {
-  initialKind: ImportKind;
+const REMEMBERED_CATEGORY_KEY = "assessment-ai:quick-import-category-id";
+
+interface ImportsClientProps {
   initialJobTitleId?: string;
   jobTitles: Array<{ id: string; name: string }>;
-  allSkills: Array<{ id: string; name: string }>;
-  allAreas: Array<{ id: string; name: string }>;
-  initialAiBudget: {
-    usedToday: number;
-    dailyLimit: number;
-    remainingToday: number;
-    resetAt: string;
-  };
+  categories: Array<{ id: string; name: string; kind: string }>;
   initialHistory: ImportJobListItemDTO[];
   currentUserId: string;
   canEditAny: boolean;
+  canPublish: boolean;
 }
 
-const KIND_LABELS: Record<ImportKind, string> = {
-  MCQ: "MCQ questions",
-  CODING: "Coding questions",
-  QUESTIONS: "Questions (MCQ and coding in one sheet)",
-  JOB_DESCRIPTION: "Job descriptions",
-};
+function formatUtcTimestamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.toISOString().replace("T", " ").slice(0, 16)} UTC`;
+}
+
+function downloadBase64Xlsx(base64: string, fileName: string) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 export function ImportsClient({
-  initialKind,
   initialJobTitleId,
   jobTitles,
-  allSkills,
-  allAreas,
-  initialAiBudget,
+  categories,
   initialHistory,
   currentUserId,
   canEditAny,
+  canPublish,
 }: ImportsClientProps) {
-  const router = useRouter();
   const { toast } = useToast();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const [kind, setKind] = React.useState<ImportKind>(initialKind);
+  const [saveAsMode, setSaveAsMode] = React.useState<SaveAsMode>(
+    canPublish ? "FOLLOW_FILE" : "ALWAYS_DRAFT"
+  );
+  const [advancedOpen, setAdvancedOpen] = React.useState(Boolean(initialJobTitleId));
   const [defaultJobTitleId, setDefaultJobTitleId] = React.useState(
     initialJobTitleId ?? ""
   );
-  const [file, setFile] = React.useState<File | null>(null);
-  const [dragActive, setDragActive] = React.useState(false);
-
   const [skipDuplicates, setSkipDuplicates] = React.useState(true);
-  const [createMissingSkills, setCreateMissingSkills] = React.useState(false);
-  const [useAiForUnmatched, setUseAiForUnmatched] = React.useState(false);
-  const [shuffleOptions, setShuffleOptions] = React.useState(false);
+  const [shuffleMode, setShuffleMode] = React.useState<ShuffleMode>("AUTO");
+  const [linkSkillsToJobTitles, setLinkSkillsToJobTitles] = React.useState(true);
+  const [forcePublishNewJobTitles, setForcePublishNewJobTitles] =
+    React.useState(false);
 
-  const [skillMappings, setSkillMappings] = React.useState<
-    Record<string, SkillMappingChoice>
-  >({});
-  const [areaMappings, setAreaMappings] = React.useState<
-    Record<string, CatalogMappingChoice>
-  >({});
-  const [jobTitleMappings, setJobTitleMappings] = React.useState<
-    Record<string, CatalogMappingChoice>
-  >({});
+  const [moreTemplatesOpen, setMoreTemplatesOpen] = React.useState(false);
+  const [dragActive, setDragActive] = React.useState(false);
+  const [pendingFile, setPendingFile] = React.useState<File | null>(null);
+  const [importing, setImporting] = React.useState(false);
+  const [progressLabel, setProgressLabel] = React.useState<string>("");
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
-  const [validating, setValidating] = React.useState(false);
-  const [validation, setValidation] =
-    React.useState<ImportValidationSummaryDTO | null>(null);
-  const [rowFilter, setRowFilter] = React.useState<"ALL" | ImportRowStatus>(
-    "ALL"
-  );
+  const [result, setResult] = React.useState<QuickImportResultDTO | null>(null);
+  const [duplicateInfo, setDuplicateInfo] =
+    React.useState<QuickImportResultDTO | null>(null);
 
-  const [confirmCommitOpen, setConfirmCommitOpen] = React.useState(false);
-  const [requiresImportAgain, setRequiresImportAgain] = React.useState(false);
-  const [committing, setCommitting] = React.useState(false);
-  const [commitResult, setCommitResult] =
-    React.useState<ImportCommitResultDTO | null>(null);
+  const [categoryPrompt, setCategoryPrompt] = React.useState<{
+    file: File;
+    areaNames: string[];
+    options: Array<{ id: string; name: string; kind: string }>;
+  } | null>(null);
+  const [chosenCategoryId, setChosenCategoryId] = React.useState("");
+  const [rememberCategory, setRememberCategory] = React.useState(true);
 
-  const [history, setHistory] = React.useState<ImportJobListItemDTO[]>(
-    initialHistory
-  );
+  const [spotCheckOpen, setSpotCheckOpen] = React.useState(false);
+  const [spotCheckItems, setSpotCheckItems] = React.useState<
+    SpotCheckQuestionDTO[]
+  >([]);
+  const [spotCheckLoading, setSpotCheckLoading] = React.useState(false);
+
+  const [history, setHistory] =
+    React.useState<ImportJobListItemDTO[]>(initialHistory);
   const [undoTargetId, setUndoTargetId] = React.useState<string | null>(null);
   const [undoing, setUndoing] = React.useState(false);
-  const [deleteTargetId, setDeleteTargetId] = React.useState<string | null>(
-    null
-  );
-  const [deleting, setDeleting] = React.useState(false);
   const [undoResult, setUndoResult] =
     React.useState<ImportUndoResultDTO | null>(null);
-  const [detailJob, setDetailJob] = React.useState<ImportJobDetailDTO | null>(
-    null
-  );
+  const [deleteTargetId, setDeleteTargetId] = React.useState<string | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
+
+  const [publishJobId, setPublishJobId] = React.useState<string | null>(null);
+  const [publishPreview, setPublishPreview] =
+    React.useState<ImportPublishPreviewDTO | null>(null);
+  const [publishForceText, setPublishForceText] = React.useState("");
+  const [publishing, setPublishing] = React.useState(false);
 
   async function refreshHistory() {
-    const res = await fetch("/api/admin/imports");
-    if (res.ok) {
-      const json = await res.json();
-      setHistory(json.items ?? []);
+    try {
+      const res = await fetch("/api/admin/imports");
+      if (res.ok) {
+        const json = await res.json();
+        setHistory(json.items ?? []);
+      }
+    } catch {
+      // ignore transient error
     }
   }
 
-  function buildOptionsJson(overrides?: {
-    skillMappings?: Record<string, SkillMappingChoice>;
-    areaMappings?: Record<string, CatalogMappingChoice>;
-    jobTitleMappings?: Record<string, CatalogMappingChoice>;
-  }) {
-    return JSON.stringify({
-      skipDuplicates,
-      createMissingSkills,
-      useAiForUnmatched: kind === "JOB_DESCRIPTION" ? useAiForUnmatched : false,
-      defaultJobTitleId: defaultJobTitleId || undefined,
-      shuffleOptions,
-      skillMappings: overrides?.skillMappings ?? skillMappings,
-      areaMappings: overrides?.areaMappings ?? areaMappings,
-      jobTitleMappings: overrides?.jobTitleMappings ?? jobTitleMappings,
-    });
-  }
-
-  async function runValidate(overrides?: {
-    skillMappings?: Record<string, SkillMappingChoice>;
-    areaMappings?: Record<string, CatalogMappingChoice>;
-    jobTitleMappings?: Record<string, CatalogMappingChoice>;
-  }) {
-    if (!file) {
-      toast({ title: "Select a .csv or .xlsx file first", variant: "error" });
-      return;
-    }
-    setValidating(true);
-    setCommitResult(null);
+  async function runQuickImport(
+    file: File,
+    overrides?: { defaultCategoryId?: string; importAgain?: boolean }
+  ) {
+    setPendingFile(file);
+    setErrorMessage(null);
+    setDuplicateInfo(null);
     setUndoResult(null);
-    setRequiresImportAgain(false);
+    setImporting(true);
+    setProgressLabel("Reading file...");
+
+    let rememberedCat: string | undefined;
+    if (!overrides?.defaultCategoryId && typeof window !== "undefined") {
+      const saved = window.localStorage.getItem(REMEMBERED_CATEGORY_KEY);
+      if (saved && categories.some((c) => c.id === saved)) {
+        rememberedCat = saved;
+      }
+    }
+
+    const t1 = window.setTimeout(() => setProgressLabel("Matching names..."), 350);
+    const t2 = window.setTimeout(() => setProgressLabel("Importing..."), 900);
+
     try {
       const fd = new FormData();
-      fd.append("kind", kind);
       fd.append("file", file);
-      fd.append("options", buildOptionsJson(overrides));
-      if (overrides && validation?.jobId) {
-        fd.append("revalidationJobId", validation.jobId);
-      }
+      fd.append(
+        "options",
+        JSON.stringify({
+          saveAsMode: canPublish ? saveAsMode : "ALWAYS_DRAFT",
+          defaultJobTitleId: defaultJobTitleId || undefined,
+          defaultCategoryId: overrides?.defaultCategoryId ?? rememberedCat,
+          skipDuplicates,
+          shuffleMode,
+          linkSkillsToJobTitles,
+          forcePublishNewJobTitles,
+          importAgain: overrides?.importAgain ?? false,
+        })
+      );
 
-      const res = await fetch("/api/admin/imports/validate", {
+      const res = await fetch("/api/admin/imports/quick", {
         method: "POST",
         body: fd,
       });
-      const json = await res.json();
+      const json = (await res.json()) as QuickImportResultDTO & { error?: string };
       if (!res.ok) {
-        toast({
-          title: "Validation failed",
-          description: json.error || "Could not validate file.",
-          variant: "error",
-        });
+        setErrorMessage(
+          json.error ||
+            "Could not read that file. Download the sample Excel to check the format."
+        );
         return;
       }
-      setValidation(json);
-      if (!overrides) {
-        toast({
-          title:
-            json.missingRequiredColumns?.length > 0
-              ? "Missing required columns"
-              : "Validation complete",
-          description:
-            json.missingRequiredColumns?.length > 0
-              ? "No rows were checked."
-              : `${json.validRows} valid row(s), ${json.errorRows} error(s).`,
-          variant:
-            json.missingRequiredColumns?.length > 0 || json.errorRows > 0
-              ? "info"
-              : "success",
+
+      if (json.status === "NEEDS_CATEGORY") {
+        setCategoryPrompt({
+          file,
+          areaNames: json.areaNamesNeedingCategory ?? [],
+          options: json.categories ?? categories,
         });
+        setChosenCategoryId(
+          (json.categories ?? categories)[0]?.id ?? ""
+        );
+        return;
       }
+
+      if (json.status === "DUPLICATE_FILE") {
+        setDuplicateInfo(json);
+        return;
+      }
+
+      setCategoryPrompt(null);
+      setResult(json);
+      toast({ title: "Import complete" });
+      void refreshHistory();
     } catch {
-      toast({ title: "Network error during validation", variant: "error" });
+      setErrorMessage("Network error while importing. Please try again.");
     } finally {
-      setValidating(false);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      setImporting(false);
+      setProgressLabel("");
     }
   }
 
-  async function handleCommit(importAgain = false) {
-    if (!validation || !file) return;
-    setCommitting(true);
+  async function openSpotCheck(jobId: string) {
+    setSpotCheckOpen(true);
+    setSpotCheckLoading(true);
+    setSpotCheckItems([]);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("options", buildOptionsJson());
-      if (importAgain) fd.append("importAgain", "true");
-
-      const res = await fetch(`/api/admin/imports/${validation.jobId}/commit`, {
-        method: "POST",
-        body: fd,
-      });
-      const json = await res.json();
-      if (res.status === 409 && json.requiresImportAgain) {
-        setRequiresImportAgain(true);
-        toast({
-          title: "File already imported",
-          description: "Confirm 'Import again' to create another batch.",
-          variant: "info",
-        });
-        return;
+      const res = await fetch(`/api/admin/imports/${jobId}/spot-check`);
+      if (res.ok) {
+        const json = await res.json();
+        setSpotCheckItems(json.items ?? []);
+      } else {
+        toast({ title: "Could not load spot-check questions", variant: "error" });
       }
+    } catch {
+      toast({ title: "Network error loading spot-check", variant: "error" });
+    } finally {
+      setSpotCheckLoading(false);
+    }
+  }
+
+  async function openPublishDialog(jobId: string) {
+    if (!canPublish) return;
+    setPublishJobId(jobId);
+    setPublishPreview(null);
+    setPublishForceText("");
+    try {
+      const res = await fetch(`/api/admin/imports/${jobId}/publish`);
+      const json = await res.json();
       if (!res.ok) {
         toast({
-          title: "Import failed",
-          description: json.error || "No rows were created.",
+          title: "Cannot publish import",
+          description: json.error || "Could not load publish preview.",
+          variant: "error",
+        });
+        setPublishJobId(null);
+        return;
+      }
+      setPublishPreview(json as ImportPublishPreviewDTO);
+    } catch {
+      toast({ title: "Network error loading publish preview", variant: "error" });
+      setPublishJobId(null);
+    }
+  }
+
+  async function confirmPublish() {
+    if (!publishJobId || !publishPreview) return;
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/admin/imports/${publishJobId}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          confirmForce: publishPreview.requiresForceConfirm
+            ? publishForceText.trim() === "PUBLISH ANYWAY"
+            : false,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast({
+          title: "Publish failed",
+          description: json.error || "Could not publish items.",
           variant: "error",
         });
         return;
       }
-      setConfirmCommitOpen(false);
-      setRequiresImportAgain(false);
-      setCommitResult(json);
-      toast({
-        title: "Import complete",
-        description: `Created ${json.createdCount} draft(s).`,
-        variant: "success",
-      });
-      await refreshHistory();
-      router.refresh();
+      toast({ title: `Published ${json.publishedCount} item(s) live` });
+      setPublishJobId(null);
+      if (result && result.jobId === publishJobId) {
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                liveCount: (prev.liveCount ?? 0) + (prev.draftCount ?? 0),
+                draftCount: 0,
+              }
+            : prev
+        );
+      }
+      void refreshHistory();
     } catch {
-      toast({ title: "Network error during commit", variant: "error" });
+      toast({ title: "Network error publishing import", variant: "error" });
     } finally {
-      setCommitting(false);
+      setPublishing(false);
     }
   }
 
@@ -266,27 +332,14 @@ export function ImportsClient({
         });
         return;
       }
-      setUndoResult(json);
+      setUndoResult(json as ImportUndoResultDTO);
       setUndoTargetId(null);
-      toast({
-        title: "Import undone",
-        description: `Deleted ${json.deletedRowsCount} draft row(s) and ${json.deletedSkillsCount} draft skill(s).`,
-        variant: "success",
-      });
-      await refreshHistory();
-      router.refresh();
+      toast({ title: "Import undone" });
+      void refreshHistory();
     } catch {
       toast({ title: "Network error during undo", variant: "error" });
     } finally {
       setUndoing(false);
-    }
-  }
-
-  async function openJobDetail(jobId: string) {
-    const res = await fetch(`/api/admin/imports/${jobId}`);
-    if (res.ok) {
-      const json = await res.json();
-      setDetailJob(json.job);
     }
   }
 
@@ -297,149 +350,39 @@ export function ImportsClient({
       const res = await fetch(`/api/admin/imports/${deleteTargetId}`, {
         method: "DELETE",
       });
-      const json = await res.json();
       if (!res.ok) {
-        toast({
-          title: "Delete failed",
-          description: json.error || "Could not delete import job.",
-          variant: "error",
-        });
+        toast({ title: "Could not delete import record", variant: "error" });
         return;
       }
-      if (detailJob?.id === deleteTargetId) setDetailJob(null);
       setDeleteTargetId(null);
-      toast({ title: "Import job deleted", variant: "success" });
-      await refreshHistory();
-      router.refresh();
+      toast({ title: "Import record deleted" });
+      void refreshHistory();
     } catch {
-      toast({ title: "Network error during delete", variant: "error" });
+      toast({ title: "Network error deleting record", variant: "error" });
     } finally {
       setDeleting(false);
     }
   }
 
-  const filteredRows =
-    validation?.rows.filter((r) =>
-      rowFilter === "ALL" ? true : r.status === rowFilter
-    ) ?? [];
-
-  const specs = IMPORT_COLUMN_SPECS[kind];
-  const hasFileLevelError = Boolean(
-    validation && validation.missingRequiredColumns.length > 0
-  );
-  const unresolvedCount =
-    (validation?.unresolvedNames?.skills.length ?? 0) +
-    (validation?.unresolvedNames?.areas.length ?? 0) +
-    (validation?.unresolvedNames?.jobTitles.length ?? 0);
+  const allMappingGroups: Array<{ label: string; items: QuickImportMappingNote[] }> = result?.matchedOrCreated
+    ? [
+        { label: "Skills", items: result.matchedOrCreated.skills },
+        { label: "Job titles", items: result.matchedOrCreated.jobTitles },
+        { label: "Areas", items: result.matchedOrCreated.areas },
+        { label: "Categories", items: result.matchedOrCreated.categories },
+      ].filter((g) => g.items.length > 0)
+    : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 font-sans">
       <PageHeader
-        title="Bulk import"
-        description="Validate, preview, and import MCQ questions, coding questions, or job descriptions as drafts."
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Import" }]}
+        title="Import"
+        description="Upload an Excel or CSV sheet. Everything is matched, created, and saved automatically in one step."
       />
 
-      {/* Step 1: Choose kind & download templates */}
-      <div className="rounded-card border border-border bg-white p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-900">
-            1. Choose what to import
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={`/api/admin/imports/templates/${kind}?format=csv`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              CSV template
-            </a>
-            <a
-              href={`/api/admin/imports/templates/${kind}?format=xlsx`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              Excel template (.xlsx)
-            </a>
-            <a
-              href={`/api/admin/imports/templates/QUESTIONS?format=xlsx&variant=team`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              Team format (.xlsx)
-            </a>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          {(["MCQ", "CODING", "QUESTIONS", "JOB_DESCRIPTION"] as ImportKind[]).map(
-            (k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setKind(k);
-                  setValidation(null);
-                  setCommitResult(null);
-                  setSkillMappings({});
-                  setAreaMappings({});
-                  setJobTitleMappings({});
-                }}
-                className={`rounded-md border p-4 text-left transition ${
-                  kind === k
-                    ? "border-blue-600 bg-blue-50/60"
-                    : "border-border hover:bg-slate-50"
-                }`}
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  {KIND_LABELS[k]}
-                </div>
-                <div className="mt-1 text-xs text-slate-600">
-                  {k === "CODING"
-                    ? "Up to 200 rows"
-                    : k === "QUESTIONS"
-                      ? "Up to 500 rows (max 200 coding)"
-                      : "Up to 500 rows"}
-                </div>
-              </button>
-            )
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
-          <div>
-            <label className="text-xs font-medium text-slate-700">
-              Default job title (optional; used when job_title / job_titles cell is blank)
-            </label>
-            <select
-              value={defaultJobTitleId}
-              onChange={(e) => setDefaultJobTitleId(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2 text-sm"
-            >
-              <option value="">None</option>
-              {jobTitles.map((jt) => (
-                <option key={jt.id} value={jt.id}>
-                  {jt.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
-            <strong>Required columns:</strong>{" "}
-            {specs
-              .filter((s) => s.required)
-              .map((s) => s.teamHeader ?? s.key)
-              .join(", ")}
-            . Every imported row starts as Draft.
-          </div>
-        </div>
-      </div>
-
-      {/* Step 2: Upload & Options */}
-      <div className="rounded-card border border-border bg-white p-6 space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">
-          2. Upload file and validate
-        </h2>
-
+      {/* Main One-Click Import Card */}
+      {!result ? (
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -449,659 +392,768 @@ export function ImportsClient({
           onDrop={(e) => {
             e.preventDefault();
             setDragActive(false);
-            const dropped = e.dataTransfer.files?.[0];
-            if (dropped) {
-              setFile(dropped);
-              setValidation(null);
-            }
+            const file = e.dataTransfer.files?.[0];
+            if (file && !importing) void runQuickImport(file);
           }}
-          className={`flex flex-col items-center justify-center rounded-md border-2 border-dashed p-6 text-center transition ${
-            dragActive
-              ? "border-blue-600 bg-blue-50"
-              : "border-slate-300 bg-slate-50/50"
+          className={`rounded-card border bg-white p-8 shadow-xs transition-colors space-y-6 ${
+            dragActive ? "border-blue-600 bg-blue-50/40" : "border-border"
           }`}
         >
-          <Upload className="h-6 w-6 text-slate-400" />
-          <p className="mt-2 text-sm text-slate-700">
-            Drag and drop a <code>.csv</code> or <code>.xlsx</code> file (max 2 MB)
-          </p>
-          <label className="mt-3 cursor-pointer rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50">
-            Choose file
+          <div className="flex flex-col items-center text-center space-y-3 py-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-blue-100 bg-blue-50 text-blue-600">
+              <FileSpreadsheet className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="max-w-lg text-sm text-slate-700">
+              Drop your spreadsheet here, or choose a file to automatically match or create skills, job titles, and areas and import questions.
+            </p>
+
             <input
+              ref={fileInputRef}
               type="file"
-              accept=".csv,.xlsx"
-              className="hidden"
+              accept=".xlsx,.csv"
+              className="sr-only"
               onChange={(e) => {
-                const chosen = e.target.files?.[0] ?? null;
-                setFile(chosen);
-                setValidation(null);
-                setSkillMappings({});
-                setAreaMappings({});
-                setJobTitleMappings({});
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void runQuickImport(file);
               }}
             />
-          </label>
-          {file && (
-            <p className="mt-2 text-xs font-medium text-slate-800">
-              Selected: {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB)
-            </p>
-          )}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-6 text-sm text-slate-700">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={skipDuplicates}
-              onChange={(e) => setSkipDuplicates(e.target.checked)}
-            />
-            <span>Skip duplicates</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={createMissingSkills}
-              onChange={(e) => setCreateMissingSkills(e.target.checked)}
-            />
-            <span>Create missing skills as drafts</span>
-          </label>
-          {(kind === "MCQ" || kind === "QUESTIONS") && (
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={shuffleOptions}
-                onChange={(e) => setShuffleOptions(e.target.checked)}
-              />
-              <span>Shuffle option order (at commit)</span>
-            </label>
-          )}
-          {kind === "JOB_DESCRIPTION" && (
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={useAiForUnmatched}
-                onChange={(e) => setUseAiForUnmatched(e.target.checked)}
-              />
-              <span>
-                Also use AI for rows without matches (max 25 rows;{" "}
-                {initialAiBudget.remainingToday}/{initialAiBudget.dailyLimit} admin AI left)
-              </span>
-            </label>
-          )}
-        </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button
+                type="button"
+                disabled={importing}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {importing ? progressLabel || "Importing..." : "Upload Excel / CSV"}
+              </Button>
 
-        <div className="flex justify-end">
-          <Button onClick={() => runValidate()} disabled={!file || validating}>
-            {validating ? "Validating..." : "Validate"}
-          </Button>
-        </div>
-      </div>
+              <button
+                type="button"
+                onClick={() =>
+                  window.location.assign(
+                    "/api/admin/imports/templates/QUESTIONS?format=xlsx&variant=team"
+                  )
+                }
+                className="inline-flex h-10 items-center gap-1.5 rounded-input border border-border bg-white px-4 text-sm font-medium text-blue-600 hover:bg-blue-50 transition-colors"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download sample Excel
+              </button>
 
-      {/* Step 3: File-level error OR Preview & Commit */}
-      {validation && !commitResult && hasFileLevelError && (
-        <div className="rounded-card border border-red-200 bg-red-50 p-6 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-red-900">
-              No rows were checked
-            </h2>
-            <Button size="sm" variant="secondary" disabled>
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              Download error report
-            </Button>
-          </div>
-          <p className="text-sm text-red-800">
-            Missing required columns:{" "}
-            <strong>{validation.missingRequiredColumns.join(", ")}</strong>
-          </p>
-          <div className="text-xs text-red-800 space-y-1">
-            <div>
-              <strong>Columns found in file:</strong>{" "}
-              {validation.foundColumns?.join(", ") || "None"}
-            </div>
-            <div>
-              <strong>Required columns for {KIND_LABELS[kind]}:</strong>{" "}
-              {validation.requiredColumns?.join(", ")}
-            </div>
-            {validation.suggestedTemplate === "team" && (
-              <div className="pt-1 font-medium">
-                Your headers look like the Team format (Kind, Question, OptionA..D, SkillTags). Try switching to{" "}
+              <select
+                aria-label="Save as"
+                value={canPublish ? saveAsMode : "ALWAYS_DRAFT"}
+                disabled={!canPublish || importing}
+                onChange={(e) => setSaveAsMode(e.target.value as SaveAsMode)}
+                className="h-10 rounded-input border border-border bg-white px-3 text-sm text-slate-900 disabled:opacity-60"
+              >
+                <option value="FOLLOW_FILE">Follow the Status column in the file</option>
+                <option value="ALWAYS_DRAFT">Always save as draft</option>
+                <option value="ALWAYS_LIVE" disabled={!canPublish}>
+                  Always make live
+                </option>
+              </select>
+
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => {
-                    setKind("QUESTIONS");
-                    setValidation(null);
-                  }}
-                  className="underline text-blue-700"
+                  onClick={() => setMoreTemplatesOpen((v) => !v)}
+                  className="inline-flex h-10 items-center gap-1 rounded-input border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-surface"
                 >
-                  Questions (MCQ and coding in one sheet)
-                </button>{" "}
-                or download the Team format template above.
+                  More templates
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                {moreTemplatesOpen && (
+                  <div className="absolute right-0 z-20 mt-1 w-52 rounded-input border border-border bg-white py-1 text-left text-xs shadow-lg">
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-slate-700 hover:bg-surface"
+                      onClick={() => {
+                        setMoreTemplatesOpen(false);
+                        window.location.assign(
+                          "/api/admin/imports/templates/QUESTIONS?format=csv&variant=team"
+                        );
+                      }}
+                    >
+                      Team format (CSV)
+                    </button>
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-slate-700 hover:bg-surface"
+                      onClick={() => {
+                        setMoreTemplatesOpen(false);
+                        window.location.assign(
+                          "/api/admin/imports/templates/MCQ?format=xlsx"
+                        );
+                      }}
+                    >
+                      Underscore MCQ (Excel)
+                    </button>
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-slate-700 hover:bg-surface"
+                      onClick={() => {
+                        setMoreTemplatesOpen(false);
+                        window.location.assign(
+                          "/api/admin/imports/templates/JOB_DESCRIPTION?format=xlsx"
+                        );
+                      }}
+                    >
+                      Job descriptions (Excel)
+                    </button>
+                  </div>
+                )}
               </div>
+            </div>
+
+            {!canPublish && (
+              <p className="text-xs text-slate-600">
+                Add-only admins save all imports as drafts. A full admin can publish them later.
+              </p>
             )}
           </div>
-        </div>
-      )}
 
-      {validation && !commitResult && !hasFileLevelError && (
-        <div className="rounded-card border border-border bg-white p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-slate-900">
-              3. Validation preview
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={`/api/admin/imports/${validation.jobId}/errors.csv`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          {errorMessage && (
+            <InlineAlert variant="error" title="Could not import this file">
+              <span>{errorMessage}</span>{" "}
+              <button
+                type="button"
+                onClick={() =>
+                  window.location.assign(
+                    "/api/admin/imports/templates/QUESTIONS?format=xlsx&variant=team"
+                  )
+                }
+                className="font-medium underline"
               >
-                <Download className="h-3.5 w-3.5" />
-                Download error report
-              </a>
-              <Button
-                disabled={validation.validRows === 0 || committing}
-                onClick={() => setConfirmCommitOpen(true)}
-              >
-                Import {validation.validRows} rows as drafts
-              </Button>
-            </div>
-          </div>
-
-          {validation.unknownColumns.length > 0 && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-              Unknown columns ignored: {validation.unknownColumns.join(", ")}
-            </div>
+                Download sample Excel
+              </button>
+            </InlineAlert>
           )}
 
-          {validation.answerBalance && (
-            <div
-              className={`rounded-md border p-4 text-xs space-y-2 ${
-                validation.answerBalance.warnings.length > 0
-                  ? "border-amber-200 bg-amber-50 text-amber-900"
-                  : "border-slate-200 bg-slate-50 text-slate-700"
-              }`}
-            >
-              <div className="font-semibold">
-                MCQ answer distribution ({validation.answerBalance.mcqCount} rows):{" "}
-                A: {Math.round(validation.answerBalance.shares.A * 100)}% ·{" "}
-                B: {Math.round(validation.answerBalance.shares.B * 100)}% ·{" "}
-                C: {Math.round(validation.answerBalance.shares.C * 100)}% ·{" "}
-                D: {Math.round(validation.answerBalance.shares.D * 100)}%
+          {duplicateInfo && (
+            <InlineAlert variant="info" title="File already imported">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  {duplicateInfo.message}{" "}
+                  {duplicateInfo.previousJobId && (
+                    <Link
+                      href={`/admin/questions?importJobId=${encodeURIComponent(
+                        duplicateInfo.previousJobId
+                      )}`}
+                      className="font-medium text-blue-600 underline"
+                    >
+                      View earlier import
+                    </Link>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={importing}
+                  onClick={() => {
+                    if (pendingFile) {
+                      void runQuickImport(pendingFile, { importAgain: true });
+                    }
+                  }}
+                >
+                  Import it again anyway
+                </Button>
               </div>
-              {validation.answerBalance.warnings.map((w, i) => (
-                <div key={i}>{w}</div>
-              ))}
-              {validation.answerBalance.recommendShuffle && !shuffleOptions && (
-                <label className="flex items-center gap-2 font-medium cursor-pointer pt-1">
+            </InlineAlert>
+          )}
+
+          {/* Collapsed Advanced Options */}
+          <div className="border-t border-border pt-4">
+            <button
+              type="button"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
+            >
+              {advancedOpen ? (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              Advanced options
+            </button>
+
+            {advancedOpen && (
+              <div className="mt-4 grid grid-cols-1 gap-4 rounded-input border border-border bg-surface p-4 text-xs md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Default job title (for rows with a blank job title)
+                  </label>
+                  <select
+                    value={defaultJobTitleId}
+                    onChange={(e) => setDefaultJobTitleId(e.target.value)}
+                    className="h-9 w-full rounded-input border border-border bg-white px-2.5 text-xs text-slate-900"
+                  >
+                    <option value="">None</option>
+                    {jobTitles.map((jt) => (
+                      <option key={jt.id} value={jt.id}>
+                        {jt.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Shuffle answer order (A–D)
+                  </label>
+                  <select
+                    value={shuffleMode}
+                    onChange={(e) => setShuffleMode(e.target.value as ShuffleMode)}
+                    className="h-9 w-full rounded-input border border-border bg-white px-2.5 text-xs text-slate-900"
+                  >
+                    <option value="AUTO">Automatic when answers are skewed</option>
+                    <option value="ON">Always shuffle</option>
+                    <option value="OFF">Keep file order</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={shuffleOptions}
-                    onChange={(e) => setShuffleOptions(e.target.checked)}
+                    checked={skipDuplicates}
+                    onChange={(e) => setSkipDuplicates(e.target.checked)}
                   />
-                  <span>
-                    Recommended: Shuffle option order on commit so correct letters A–D are balanced (option order in the preview will change when imported).
-                  </span>
+                  Skip duplicates already in the library
                 </label>
-              )}
-              {shuffleOptions && (
-                <div className="text-blue-800 font-medium">
-                  Option order A–D will be cryptographically shuffled at commit time while keeping the correct answer text intact.
-                </div>
-              )}
-            </div>
-          )}
 
-          {/* Resolve names panel */}
-          {unresolvedCount > 0 && (
-            <div className="rounded-md border border-blue-200 bg-blue-50/40 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Resolve unknown names ({unresolvedCount})
-              </h3>
-              <p className="text-xs text-slate-600">
-                Choose how to handle unknown tags for this import. Preview updates immediately.
-              </p>
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={linkSkillsToJobTitles}
+                    onChange={(e) => setLinkSkillsToJobTitles(e.target.checked)}
+                  />
+                  Link skills to job titles (always on for newly created job titles)
+                </label>
 
-              {(
-                [
-                  {
-                    label: "Skills",
-                    items: validation.unresolvedNames?.skills ?? [],
-                    allItems: allSkills,
-                    allowCreate: true,
-                    kindKey: "skills" as const,
-                  },
-                  {
-                    label: "Areas",
-                    items: validation.unresolvedNames?.areas ?? [],
-                    allItems: allAreas,
-                    allowCreate: false,
-                    kindKey: "areas" as const,
-                  },
-                  {
-                    label: "Job titles",
-                    items: validation.unresolvedNames?.jobTitles ?? [],
-                    allItems: jobTitles,
-                    allowCreate: false,
-                    kindKey: "jobTitles" as const,
-                  },
-                ] as const
-              ).map(
-                (group) =>
-                  group.items.length > 0 && (
-                    <div key={group.kindKey} className="space-y-2">
-                      <div className="text-xs font-semibold text-slate-700">
-                        {group.label}
-                      </div>
-                      {group.items.map((item: UnresolvedTagItemDTO) => {
-                        const applyChoice = (val: string) => {
-                          if (!val) return;
-                          if (group.kindKey === "skills") {
-                            const next = { ...skillMappings };
-                            if (val === "__CREATE__") {
-                              next[item.rawName] = { action: "CREATE" };
-                            } else if (val === "__IGNORE__") {
-                              next[item.rawName] = { action: "IGNORE" };
-                            } else {
-                              next[item.rawName] = {
-                                action: "MAP",
-                                targetId: val,
-                              };
-                            }
-                            setSkillMappings(next);
-                            void runValidate({ skillMappings: next });
-                          } else if (group.kindKey === "areas") {
-                            const next = { ...areaMappings };
-                            next[item.rawName] =
-                              val === "__IGNORE__"
-                                ? { action: "IGNORE" }
-                                : { action: "MAP", targetId: val };
-                            setAreaMappings(next);
-                            void runValidate({ areaMappings: next });
-                          } else {
-                            const next = { ...jobTitleMappings };
-                            next[item.rawName] =
-                              val === "__IGNORE__"
-                                ? { action: "IGNORE" }
-                                : { action: "MAP", targetId: val };
-                            setJobTitleMappings(next);
-                            void runValidate({ jobTitleMappings: next });
-                          }
-                        };
-                        const topMatch = item.suggestions[0];
-                        return (
-                          <div
-                            key={item.rawName}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-white p-2.5 text-xs"
-                          >
-                            <div>
-                              <strong>{item.rawName}</strong>{" "}
-                              <span className="text-slate-500">
-                                ({item.rowCount} row(s))
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {topMatch && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  disabled={validating}
-                                  onClick={() => applyChoice(topMatch.id)}
-                                >
-                                  Map to {topMatch.name}
-                                </Button>
-                              )}
-                              {group.allowCreate && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={validating}
-                                  onClick={() => applyChoice("__CREATE__")}
-                                >
-                                  Create draft skill
-                                </Button>
-                              )}
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                disabled={validating}
-                                onClick={() => applyChoice("__IGNORE__")}
-                              >
-                                Ignore tag
-                              </Button>
-                              <select
-                                aria-label={`Resolve ${item.rawName}`}
-                                defaultValue=""
-                                disabled={validating}
-                                onChange={(e) => applyChoice(e.target.value)}
-                                className="rounded border border-border bg-white px-2 py-1 text-xs"
-                              >
-                                <option value="">More options...</option>
-                                {item.suggestions.length > 0 && (
-                                  <optgroup label="Closest matches">
-                                    {item.suggestions.map((s) => (
-                                      <option key={s.id} value={s.id}>
-                                        Map to: {s.name} ({Math.round(s.score * 100)}%)
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                )}
-                                <optgroup label="All existing">
-                                  {group.allItems.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      Map to: {c.name}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                                {group.allowCreate && (
-                                  <option value="__CREATE__">
-                                    Create as draft skill
-                                  </option>
-                                )}
-                                <option value="__IGNORE__">Ignore this tag</option>
-                              </select>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6 text-xs">
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">Total rows</div>
-              <div className="text-lg font-semibold">{validation.totalRows}</div>
-            </div>
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">Valid</div>
-              <div className="text-lg font-semibold text-emerald-700">
-                {validation.validRows}
+                {canPublish && (
+                  <label className="flex items-center gap-2 text-slate-700 cursor-pointer md:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={forcePublishNewJobTitles}
+                      onChange={(e) =>
+                        setForcePublishNewJobTitles(e.target.checked)
+                      }
+                    />
+                    Make new job titles live even if coverage is low
+                  </label>
+                )}
               </div>
-            </div>
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">Warnings</div>
-              <div className="text-lg font-semibold text-amber-700">
-                {validation.warningRows}
-              </div>
-            </div>
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">Errors</div>
-              <div className="text-lg font-semibold text-red-700">
-                {validation.errorRows}
-              </div>
-            </div>
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">Skipped dups</div>
-              <div className="text-lg font-semibold">
-                {validation.skippedDuplicates}
-              </div>
-            </div>
-            <div className="rounded border border-border p-3">
-              <div className="text-slate-500">New skills</div>
-              <div className="text-lg font-semibold text-blue-700">
-                {validation.skillsToCreate.length}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {(["ALL", "ERROR", "WARNING", "VALID", "SKIPPED"] as const).map(
-              (f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setRowFilter(f)}
-                  className={`rounded-full px-3 py-1 font-medium ${
-                    rowFilter === f
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  {f}
-                </button>
-              )
             )}
           </div>
-
-          <div className="overflow-x-auto rounded border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Row</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Preview</th>
-                  <th className="px-3 py-2">Skills</th>
-                  <th className="px-3 py-2">Messages</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filteredRows.map((r) => (
-                  <tr key={r.rowNumber}>
-                    <td className="px-3 py-2 font-mono">{r.rowNumber}</td>
-                    <td className="px-3 py-2">
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        {r.status === "ERROR" ? (
-                          <XCircle className="h-3.5 w-3.5 text-red-600" />
-                        ) : r.status === "WARNING" ? (
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        )}
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 max-w-xs break-words">
-                      {Object.values(r.preview).filter(Boolean).join(" · ")}
-                    </td>
-                    <td className="px-3 py-2">
-                      {r.resolvedSkills.join(", ") || "—"}
-                    </td>
-                    <td className="px-3 py-2 space-y-1">
-                      {r.errors.map((e, i) => (
-                        <div key={i} className="text-red-700">
-                          {e}
-                        </div>
-                      ))}
-                      {r.warnings.map((w, i) => (
-                        <div key={i} className="text-amber-700">
-                          {w}
-                        </div>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
-      )}
+      ) : (
+        /* Plain Result Screen */
+        <div className="rounded-card border border-border bg-white p-6 space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+                <CheckCircle2 className="h-5 w-5 text-blue-600" aria-hidden="true" />
+                <span>
+                  {result.importedCount ?? 0}{" "}
+                  {result.kind === "JOB_DESCRIPTION" ? "job description(s)" : "questions"} imported:{" "}
+                  {result.liveCount ?? 0} live
+                  {(result.draftCount ?? 0) > 0 ? `, ${result.draftCount} draft` : ""}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                {result.fileName}
+                {(result.skippedCount ?? 0) > 0
+                  ? ` · ${result.skippedCount} skipped`
+                  : ""}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setResult(null);
+                setPendingFile(null);
+                setErrorMessage(null);
+              }}
+            >
+              Import another file
+            </Button>
+          </div>
 
-      {/* Result screen */}
-      {commitResult && (
-        <div className="rounded-card border border-emerald-200 bg-emerald-50/50 p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-emerald-900">
-              Import committed
-            </h2>
-            <div className="flex items-center gap-2">
-              <Link href={commitResult.filterUrl}>
-                <Button size="sm">View imported items</Button>
-              </Link>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setUndoTargetId(commitResult.jobId)}
-              >
-                <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                Undo this import
-              </Button>
+          {(result.qualityGateReasons?.length ?? 0) > 0 && (
+            <InlineAlert variant="warning" title="Saved as drafts for review">
+              {result.qualityGateReasons?.map((r, i) => (
+                <p key={i}>{r}</p>
+              ))}
+            </InlineAlert>
+          )}
+
+          {/* Compact counts */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+            <div className="rounded-input border border-border bg-surface p-3">
+              <div className="text-slate-600">Live</div>
+              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                {result.liveCount ?? 0}
+              </div>
+            </div>
+            <div className="rounded-input border border-border bg-surface p-3">
+              <div className="text-slate-600">Draft</div>
+              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                {result.draftCount ?? 0}
+              </div>
+            </div>
+            <div className="rounded-input border border-border bg-surface p-3">
+              <div className="text-slate-600">Skipped</div>
+              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                {result.skippedCount ?? 0}
+              </div>
+            </div>
+            <div className="rounded-input border border-border bg-surface p-3">
+              <div className="text-slate-600">Auto-fixed</div>
+              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
+                {result.autoFixedCount ?? 0}
+              </div>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6 text-xs">
-            <div>Created: <strong>{commitResult.createdCount}</strong></div>
-            <div>Skipped: <strong>{commitResult.skippedCount}</strong></div>
-            <div>Changed since preview: <strong>{commitResult.changedSincePreviewCount}</strong></div>
-            <div>Skills created: <strong>{commitResult.skillsCreatedCount}</strong></div>
-            <div>AI matched JDs: <strong>{commitResult.aiMatchedRowsCount}</strong></div>
-            <div>Options shuffled: <strong>{commitResult.shuffledOptions ? "Yes" : "No"}</strong></div>
+
+          {/* Matched or created */}
+          {allMappingGroups.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Matched or created
+              </h2>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
+                {allMappingGroups.map((group) => (
+                  <div
+                    key={group.label}
+                    className="rounded-input border border-border bg-surface/60 p-3 space-y-1.5"
+                  >
+                    <div className="font-semibold text-slate-800">{group.label}</div>
+                    {group.items.map((m, idx) => (
+                      <div key={idx} className="text-slate-700">
+                        {m.action === "USED_EXISTING" && `Used existing "${m.to}"`}
+                        {m.action === "MAPPED" && `Mapped "${m.from}" to "${m.to}"`}
+                        {m.action === "USED_JOB_TITLE_AREA" &&
+                          `Used the job title's area "${m.to}" (instead of "${m.from}")`}
+                        {m.action === "RESTORED" && `Restored archived "${m.to}" as draft`}
+                        {m.action === "CREATED_DRAFT" && `Created "${m.to}" as draft`}
+                        {m.action === "CREATED_LIVE" && `Created "${m.to}" (live)`}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Please review */}
+          {(result.pleaseReview?.length ?? 0) > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold text-slate-900">Please review</h2>
+              <ul className="space-y-1.5 text-xs">
+                {result.pleaseReview?.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2 rounded-input border border-blue-200 bg-blue-50/50 p-2.5 text-slate-800"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <span>
+                      <strong>
+                        {item.entityKind} &ldquo;{item.name}&rdquo;:
+                      </strong>{" "}
+                      {item.reason}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Notes */}
+          {(result.notes?.length ?? 0) > 0 && (
+            <div className="space-y-1.5 text-xs text-slate-700">
+              <h2 className="text-sm font-semibold text-slate-900">Notes</h2>
+              <ul className="list-disc pl-5 space-y-1">
+                {result.notes?.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Action buttons */}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            {result.filterUrl && (
+              <Link
+                href={result.filterUrl}
+                className="inline-flex h-10 items-center rounded-input bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                View questions
+              </Link>
+            )}
+            {result.jobId && result.kind === "QUESTIONS" && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void openSpotCheck(result.jobId!)}
+              >
+                <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Spot-check 5 random questions
+              </Button>
+            )}
+            {result.jobId && canPublish && (result.draftCount ?? 0) > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void openPublishDialog(result.jobId!)}
+              >
+                <Rocket className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Publish this import
+              </Button>
+            )}
+            {result.skippedXlsxBase64 && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  downloadBase64Xlsx(
+                    result.skippedXlsxBase64!,
+                    `skipped-${result.jobId ?? "import"}.xlsx`
+                  )
+                }
+              >
+                <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Download skipped rows
+              </Button>
+            )}
+            {result.jobId && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setUndoTargetId(result.jobId!)}
+              >
+                <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Undo import
+              </Button>
+            )}
           </div>
         </div>
       )}
 
       {undoResult && (
-        <div className="rounded-card border border-border bg-white p-4 text-xs text-slate-700 space-y-1">
-          <div>
-            <strong>Undo complete:</strong> Deleted {undoResult.deletedRowsCount}{" "}
-            row(s) and {undoResult.deletedSkillsCount} draft skill(s).
-          </div>
-          {undoResult.keptRows.length > 0 && (
-            <div>
-              Kept {undoResult.keptRows.length} row(s) that were published, edited, or referenced.
-            </div>
-          )}
-        </div>
+        <InlineAlert variant="info" title="Undo complete">
+          Deleted {undoResult.deletedRowsCount} row(s),{" "}
+          {undoResult.deletedSkillsCount} skill(s),{" "}
+          {undoResult.deletedJobTitlesCount ?? 0} job title(s),{" "}
+          {undoResult.deletedAreasCount ?? 0} area(s), and{" "}
+          {undoResult.deletedCategoriesCount ?? 0} category(ies).
+          {undoResult.keptRows.length > 0 &&
+            ` Kept ${undoResult.keptRows.length} row(s) as drafts because they were edited or referenced.`}
+        </InlineAlert>
       )}
 
-      {/* Import History */}
-      <div className="rounded-card border border-border bg-white p-6 space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">
-          Import history
-        </h2>
-        <div className="overflow-x-auto">
+      {/* Recent imports table */}
+      <section className="rounded-card border border-border bg-white p-6 space-y-4">
+        <h2 className="text-base font-semibold text-slate-900">Recent imports</h2>
+        <div className="overflow-x-auto rounded-input border border-border">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-slate-50 text-slate-500">
+            <thead className="border-b border-border bg-surface text-slate-600">
               <tr>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Kind</th>
-                <th className="px-3 py-2">File</th>
-                <th className="px-3 py-2">Rows</th>
-                <th className="px-3 py-2">Created</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Admin</th>
-                <th className="px-3 py-2 text-right">Actions</th>
+                <th className="px-3 py-2.5 font-medium">Date</th>
+                <th className="px-3 py-2.5 font-medium">File</th>
+                <th className="px-3 py-2.5 font-medium">Questions</th>
+                <th className="px-3 py-2.5 font-medium">Status</th>
+                <th className="px-3 py-2.5 font-medium">Who</th>
+                <th className="px-3 py-2.5 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border tabular-nums">
               {history.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
-                    No import jobs yet.
+                  <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+                    No imports yet.
                   </td>
                 </tr>
               ) : (
-                history.map((h) => (
-                  <tr key={h.id}>
-                    <td className="px-3 py-2" suppressHydrationWarning>
-                      {new Date(h.createdAt).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2">{h.kind}</td>
-                    <td className="px-3 py-2">{h.fileName}</td>
-                    <td className="px-3 py-2">{h.totalRows}</td>
-                    <td className="px-3 py-2">{h.createdCount}</td>
-                    <td className="px-3 py-2 font-medium">{h.status}</td>
-                    <td className="px-3 py-2">{h.adminLabel}</td>
-                    <td className="px-3 py-2 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => openJobDetail(h.id)}
-                        className="text-blue-700 hover:underline"
-                      >
-                        Details
-                      </button>
-                      {h.status === "COMMITTED" &&
-                        (canEditAny || h.adminUserId === currentUserId) && (
+                history.map((h) => {
+                  const canManage =
+                    canEditAny || h.adminUserId === currentUserId;
+                  return (
+                    <tr key={h.id} className="hover:bg-surface/60">
+                      <td className="px-3 py-2.5 text-slate-700">
+                        {formatUtcTimestamp(h.createdAt)}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-slate-900">
+                        {h.fileName}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">{h.createdCount}</td>
+                      <td className="px-3 py-2.5 text-slate-700">{h.status}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{h.adminLabel}</td>
+                      <td className="px-3 py-2.5 text-right space-x-2.5">
+                        {h.status === "COMMITTED" && (
+                          <a
+                            href={`/api/admin/imports/${h.id}/reasons.csv`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            Download reasons
+                          </a>
+                        )}
+                        {h.status === "COMMITTED" && canPublish && (
+                          <button
+                            type="button"
+                            onClick={() => void openPublishDialog(h.id)}
+                            className="text-blue-600 hover:underline"
+                          >
+                            Publish
+                          </button>
+                        )}
+                        {h.status === "COMMITTED" && canManage && (
                           <button
                             type="button"
                             onClick={() => setUndoTargetId(h.id)}
-                            className="text-red-600 hover:underline"
+                            className="text-blue-600 hover:underline"
                           >
                             Undo
                           </button>
                         )}
-                      {h.status !== "COMMITTED" &&
-                        (canEditAny || h.adminUserId === currentUserId) && (
+                        {h.status !== "COMMITTED" && canManage && (
                           <button
                             type="button"
                             onClick={() => setDeleteTargetId(h.id)}
-                            className="text-red-600 hover:underline"
+                            className="inline-flex items-center gap-0.5 text-red-600 hover:underline"
                           >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
                             Delete
                           </button>
                         )}
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {detailJob && (
-        <div className="rounded-card border border-border bg-white p-5 space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-slate-900">
-              Job {detailJob.id} ({detailJob.fileName})
+      {/* Missing category prompt dialog */}
+      {categoryPrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose category for new area"
+        >
+          <div className="w-full max-w-md rounded-card border border-border bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-base font-semibold text-slate-900">
+              Choose a category
             </h3>
-            <button
-              type="button"
-              onClick={() => setDetailJob(null)}
-              className="text-slate-500 hover:text-slate-800"
+            <p className="text-xs text-slate-600">
+              This file creates new area(s):{" "}
+              <span className="font-medium text-slate-900">
+                {categoryPrompt.areaNames.join(", ")}
+              </span>
+              . Pick the category they belong under.
+            </p>
+            <select
+              value={chosenCategoryId}
+              onChange={(e) => setChosenCategoryId(e.target.value)}
+              className="h-10 w-full rounded-input border border-border bg-white px-3 text-sm"
             >
-              Close
-            </button>
+              {categoryPrompt.options.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rememberCategory}
+                onChange={(e) => setRememberCategory(e.target.checked)}
+              />
+              Remember on this browser
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCategoryPrompt(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={!chosenCategoryId}
+                onClick={() => {
+                  if (rememberCategory && typeof window !== "undefined") {
+                    window.localStorage.setItem(
+                      REMEMBERED_CATEGORY_KEY,
+                      chosenCategoryId
+                    );
+                  }
+                  const file = categoryPrompt.file;
+                  setCategoryPrompt(null);
+                  void runQuickImport(file, { defaultCategoryId: chosenCategoryId });
+                }}
+              >
+                Continue import
+              </Button>
+            </div>
           </div>
-          <div>Status: {detailJob.status} · Created: {detailJob.createdCount}</div>
-          {detailJob.summary?.errorMessage && (
-            <div className="text-red-700">{detailJob.summary.errorMessage}</div>
-          )}
         </div>
       )}
 
-      <ConfirmDialog
-        open={confirmCommitOpen}
-        title={
-          requiresImportAgain
-            ? "Import this file again?"
-            : `Import ${validation?.validRows ?? 0} rows as drafts?`
-        }
-        description={
-          requiresImportAgain
-            ? "This exact file was already imported earlier. Confirming will create a second draft batch."
-            : "All imported items are saved as Draft with origin Imported. Nothing goes Live until reviewed and published."
-        }
-        confirmLabel={requiresImportAgain ? "Import again" : "Import as drafts"}
-        loading={committing}
-        onConfirm={() => handleCommit(requiresImportAgain)}
-        onCancel={() => {
-          setConfirmCommitOpen(false);
-          setRequiresImportAgain(false);
-        }}
-      />
+      {/* Spot-check drawer */}
+      <SideDrawer
+        open={spotCheckOpen}
+        title="Spot-check 5 random questions"
+        subtitle="Verify wording, options, and correct answers from this import."
+        onClose={() => setSpotCheckOpen(false)}
+      >
+        {spotCheckLoading ? (
+          <p className="text-xs text-slate-500">Loading questions...</p>
+        ) : spotCheckItems.length === 0 ? (
+          <p className="text-xs text-slate-500">No questions found for this import.</p>
+        ) : (
+          <div className="space-y-4">
+            {spotCheckItems.map((item, idx) => (
+              <div
+                key={item.id}
+                className="rounded-input border border-border bg-surface p-3.5 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between text-slate-500">
+                  <span>
+                    #{idx + 1} · {item.kind} · {item.difficulty}
+                  </span>
+                  <span className="font-medium text-blue-700">
+                    {item.publishStatus === "LIVE" ? "Live" : "Draft"}
+                  </span>
+                </div>
+                <div className="font-medium text-slate-900">{item.text}</div>
+                {item.options && (
+                  <ul className="space-y-1">
+                    {item.options.map((o) => (
+                      <li
+                        key={o.optionKey}
+                        className={`rounded px-2 py-1 ${
+                          o.isCorrect
+                            ? "border border-blue-200 bg-blue-50 font-medium text-blue-800"
+                            : "text-slate-700"
+                        }`}
+                      >
+                        {o.optionKey}. {o.text}
+                        {o.isCorrect ? " (correct)" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </SideDrawer>
 
+      {/* Undo confirmation */}
       <ConfirmDialog
         open={undoTargetId !== null}
         title="Undo this import?"
-        description="Deletes imported items that are still Draft, unedited, and unreferenced. Published, edited, or referenced items are kept."
+        description="This reverses the import safely."
+        whatChanges="Any live items created by this import are taken offline (back to Draft), then unused and unedited items are removed."
+        whatDoesNotChange="Items that were already used in assessments, answer history, or edited by another admin stay as Draft."
+        howToUndo="After undoing, you can upload the same file again if needed."
         confirmLabel="Undo import"
-        destructive
         loading={undoing}
-        onConfirm={handleUndo}
+        onConfirm={() => void handleUndo()}
         onCancel={() => setUndoTargetId(null)}
       />
 
+      {/* Delete confirmation */}
       <ConfirmDialog
         open={deleteTargetId !== null}
-        title="Delete this import record?"
-        description="Removes this non-committed import job from import history."
+        title="Delete import record?"
+        description="Removes this non-committed record from Recent imports."
         confirmLabel="Delete"
-        destructive
         loading={deleting}
-        onConfirm={handleDeleteJob}
+        onConfirm={() => void handleDeleteJob()}
         onCancel={() => setDeleteTargetId(null)}
       />
+
+      {/* Publish confirmation */}
+      {publishJobId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Publish this import"
+        >
+          <div className="w-full max-w-lg rounded-card border border-border bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-base font-semibold text-slate-900">
+              Publish this import
+            </h3>
+            {!publishPreview ? (
+              <p className="text-xs text-slate-600">Checking readiness...</p>
+            ) : publishPreview.blockedReason ? (
+              <div className="space-y-3">
+                <p className="text-xs text-red-700">{publishPreview.blockedReason}</p>
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setPublishJobId(null)}
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-slate-700">
+                  {publishPreview.entitiesToPublish.length} draft item(s) from this import will go Live.
+                </p>
+                {publishPreview.requiresForceConfirm && (
+                  <div className="space-y-1.5 text-xs">
+                    <label className="block font-medium text-slate-800">
+                      One or more new job titles are Not ready. Type{" "}
+                      <strong>PUBLISH ANYWAY</strong> to continue:
+                    </label>
+                    <input
+                      type="text"
+                      value={publishForceText}
+                      onChange={(e) => setPublishForceText(e.target.value)}
+                      placeholder="PUBLISH ANYWAY"
+                      className="h-9 w-full rounded-input border border-border px-3 text-sm"
+                    />
+                  </div>
+                )}
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setPublishJobId(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={
+                      publishing ||
+                      (publishPreview.requiresForceConfirm &&
+                        publishForceText.trim() !== "PUBLISH ANYWAY")
+                    }
+                    onClick={() => void confirmPublish()}
+                  >
+                    {publishing ? "Publishing..." : "Publish live"}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

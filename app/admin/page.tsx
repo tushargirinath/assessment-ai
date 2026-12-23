@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
-  AlertTriangle,
+  ArrowRight,
+  BarChart3,
   Briefcase,
   Code,
   FileEdit,
@@ -9,8 +10,9 @@ import {
   HelpCircle,
   History,
   Layers,
-  Shield,
+  Plus,
   Tags,
+  Upload,
   Users,
 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
@@ -23,7 +25,9 @@ import {
 import { prisma } from "@/lib/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
+import { InlineAlert } from "@/components/admin/InlineAlert";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { StatCard } from "@/components/admin/StatCard";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +47,8 @@ export default async function AdminDashboardPage() {
     codingLive: number;
     codingDraft: number;
     libraryJds: number;
-    draftsWaitingForReview: number;
+    draftsAwaitingReview: number;
+    importsWithProblems: number;
   } | null = null;
 
   let loadError = false;
@@ -64,6 +69,7 @@ export default async function AdminDashboardPage() {
       draftJobTitles,
       draftSkills,
       draftLibraryJds,
+      importsWithProblems,
     ] = await Promise.all([
       prisma.category.count(),
       prisma.areaOfInterest.count(),
@@ -73,7 +79,6 @@ export default async function AdminDashboardPage() {
       prisma.question.count({ where: { publish_status: "DRAFT", active: true } }),
       prisma.codingQuestion.count({ where: { publish_status: "LIVE", active: true } }),
       prisma.codingQuestion.count({ where: { publish_status: "DRAFT", active: true } }),
-      // Exclude private candidate JDs (created_by_user_id IS NOT NULL)
       prisma.jobDescription.count({ where: { createdByUserId: null } }),
       prisma.category.count({ where: { publish_status: "DRAFT", active: true } }),
       prisma.areaOfInterest.count({ where: { publish_status: "DRAFT", active: true } }),
@@ -81,6 +86,14 @@ export default async function AdminDashboardPage() {
       prisma.skill.count({ where: { publish_status: "DRAFT", active: true } }),
       prisma.jobDescription.count({
         where: { createdByUserId: null, publish_status: "DRAFT", active: true },
+      }),
+      prisma.admin_import_jobs.count({
+        where: {
+          OR: [
+            { status: "FAILED" },
+            { status: "VALIDATED", error_rows: { gt: 0 } },
+          ],
+        },
       }),
     ]);
 
@@ -94,7 +107,7 @@ export default async function AdminDashboardPage() {
       codingLive,
       codingDraft,
       libraryJds,
-      draftsWaitingForReview:
+      draftsAwaitingReview:
         draftCategories +
         draftAreas +
         draftJobTitles +
@@ -102,6 +115,7 @@ export default async function AdminDashboardPage() {
         draftLibraryJds +
         mcqDraft +
         codingDraft,
+      importsWithProblems,
     };
   } catch {
     loadError = true;
@@ -125,7 +139,7 @@ export default async function AdminDashboardPage() {
       prisma.admin_audit_log
         .findMany({
           orderBy: [{ created_at: "desc" }, { id: "desc" }],
-          take: 10,
+          take: 8,
         })
         .then((rows) => resolveAuditEntries(rows)),
       prisma.admins.groupBy({
@@ -151,32 +165,77 @@ export default async function AdminDashboardPage() {
     }
   }
 
+  const attentionItems = counts
+    ? [
+        {
+          label: "Drafts awaiting review",
+          detail: "Unpublished categories, areas, job titles, skills, JDs, and questions.",
+          count: counts.draftsAwaitingReview,
+          href: "/admin/questions?status=DRAFT",
+          actionLabel: "Review drafts",
+        },
+        {
+          label: "Imports with problems",
+          detail: "Validated sheets with row errors or failed import jobs.",
+          count: counts.importsWithProblems,
+          href: "/admin/imports",
+          actionLabel: "Open imports",
+        },
+        ...(coverage
+          ? [
+              {
+                label: "Live job titles that are Not ready",
+                detail: "Job titles below minimum library question coverage.",
+                count: coverage.liveRolesByState.NOT_READY,
+                href: "/admin/coverage?tab=roles&state=NOT_READY",
+                actionLabel: "Inspect coverage",
+              },
+              {
+                label: "Skills with zero Live questions",
+                detail: "Canonical skills that currently have no eligible questions.",
+                count: coverage.zeroQuestionSkillsCount,
+                href: "/admin/coverage?tab=skills&onlyZero=true",
+                actionLabel: "View skills",
+              },
+            ]
+          : []),
+      ]
+    : [];
+
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         breadcrumbs={[{ label: "Admin" }, { label: "Dashboard" }]}
         title="Admin dashboard"
-        description="Overview of the assessment catalog, question library, and drafts awaiting review."
+        description="Review items needing attention, jump to common tasks, and monitor library coverage."
+        actions={
+          <Link
+            href="/admin/imports"
+            className="inline-flex items-center gap-1.5 rounded-input bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            <span>Import questions</span>
+          </Link>
+        }
       />
 
       {showProdMfaWarning && (
-        <div className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-700" />
-            <div>
-              <p className="font-semibold">Two-step sign-in is not required</p>
-              <p className="text-xs text-amber-800 mt-0.5">
-                ADMIN_REQUIRE_MFA is not enabled in production. Enroll two authenticator devices before turning it on.
-              </p>
-            </div>
+        <InlineAlert
+          variant="warning"
+          title="Two-step sign-in is not required"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              ADMIN_REQUIRE_MFA is not enabled in production. Enroll two authenticator devices before turning it on.
+            </span>
+            <Link
+              href="/admin/security/setup"
+              className="font-medium text-blue-600 hover:underline"
+            >
+              Security setup
+            </Link>
           </div>
-          <Link
-            href="/admin/security/setup"
-            className="shrink-0 text-xs font-medium text-amber-900 underline"
-          >
-            Security setup
-          </Link>
-        </div>
+        </InlineAlert>
       )}
 
       {loadError || !counts ? (
@@ -186,32 +245,74 @@ export default async function AdminDashboardPage() {
         />
       ) : (
         <div className="space-y-6">
-          {/* Drafts Waiting for Review Banner */}
-          <Card className="border-brand-100 bg-white">
-            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 border border-brand-100 text-brand-600">
-                  <FileEdit className="h-5 w-5" aria-hidden="true" />
+          {/* Quick Actions */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/admin/questions/new"
+              className="inline-flex items-center gap-1.5 rounded-input border border-border bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              Add question
+            </Link>
+            <Link
+              href="/admin/job-titles"
+              className="inline-flex items-center gap-1.5 rounded-input border border-border bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+            >
+              <Briefcase className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              Add job title
+            </Link>
+            <Link
+              href="/admin/coverage"
+              className="inline-flex items-center gap-1.5 rounded-input border border-border bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+            >
+              <BarChart3 className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              Open coverage
+            </Link>
+          </div>
+
+          {/* Needs your attention */}
+          <Card className="border-border bg-white">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FileEdit className="h-4 w-4 text-blue-600" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-text">
+                    Needs your attention
+                  </h2>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-text">
-                    Drafts waiting for review
-                  </p>
-                  <p className="text-xs text-text-muted">
-                    Unpublished active items across categories, areas, job titles, skills, library JDs, and questions.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
                 <StatusBadge publishStatus="DRAFT" active />
-                <span className="text-2xl font-semibold text-text tabular-nums">
-                  {counts.draftsWaitingForReview}
-                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {attentionItems.map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="flex items-center justify-between gap-3 rounded-input border border-border bg-surface/60 p-3.5 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">
+                        {item.label}
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-600">
+                        {item.detail}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-lg font-semibold text-slate-900 tabular-nums">
+                        {item.count}
+                      </span>
+                      <ArrowRight
+                        className="h-4 w-4 text-blue-600"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
+                ))}
               </div>
             </CardContent>
           </Card>
 
-          {/* Catalog & Library Counts */}
+          {/* Compact Library Health Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Categories"
@@ -219,7 +320,7 @@ export default async function AdminDashboardPage() {
               icon={<FolderTree className="h-4 w-4 text-brand-600" aria-hidden="true" />}
             />
             <StatCard
-              label="Areas of interest"
+              label="Areas"
               value={counts.areas}
               icon={<Layers className="h-4 w-4 text-brand-600" aria-hidden="true" />}
             />
@@ -229,7 +330,7 @@ export default async function AdminDashboardPage() {
               icon={<Briefcase className="h-4 w-4 text-brand-600" aria-hidden="true" />}
             />
             <StatCard
-              label="Canonical skills"
+              label="Skills"
               value={counts.skills}
               icon={<Tags className="h-4 w-4 text-brand-600" aria-hidden="true" />}
             />
@@ -259,109 +360,70 @@ export default async function AdminDashboardPage() {
             />
           </div>
 
-          {/* Library coverage section */}
-          <div className="rounded-card border border-border bg-white p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-text">Library coverage</h2>
-                <p className="text-xs text-text-muted">
-                  Readiness by role, topic area, and skill, plus AI usage.
-                </p>
+          {/* Coverage & Capacity Summary */}
+          <Card className="border-border bg-white">
+            <CardContent className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-text">
+                    Coverage and capacity
+                  </h2>
+                  <p className="text-xs text-text-muted">
+                    Readiness across job titles, general areas, and daily AI/runner budgets.
+                  </p>
+                </div>
+                <Link
+                  href="/admin/coverage"
+                  className="text-xs font-medium text-brand-600 hover:underline"
+                >
+                  Open coverage
+                </Link>
               </div>
-              <Link
-                href="/admin/coverage"
-                className="text-xs font-medium text-brand-600 hover:underline"
-              >
-                Open coverage
-              </Link>
-            </div>
-            {!coverage ? (
-              <p className="text-xs text-red-600">
-                Unable to load library coverage right now.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                <Link
-                  href="/admin/coverage?tab=roles&status=LIVE"
-                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
-                >
-                  <div className="font-medium text-text-muted">Live roles</div>
-                  <div className="mt-1.5 font-semibold text-text">
-                    {coverage.liveRolesByState.READY} Ready ·{" "}
-                    {coverage.liveRolesByState.USABLE} Usable ·{" "}
-                    {coverage.liveRolesByState.NOT_READY} Not ready
-                  </div>
-                  <div className="mt-1 text-[11px] text-text-muted">
-                    Coding roles — MCQ: {coverage.liveCodingRolesByMcqState.READY}R /{" "}
-                    {coverage.liveCodingRolesByMcqState.USABLE}U /{" "}
-                    {coverage.liveCodingRolesByMcqState.NOT_READY}NR · Coding:{" "}
-                    {coverage.liveCodingRolesByCodingState.READY}R /{" "}
-                    {coverage.liveCodingRolesByCodingState.USABLE}U /{" "}
-                    {coverage.liveCodingRolesByCodingState.NOT_READY}NR
-                  </div>
-                </Link>
+              {!coverage ? (
+                <p className="text-xs text-red-600">
+                  Unable to load library coverage right now.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  <Link
+                    href="/admin/coverage?tab=roles&status=LIVE"
+                    className="rounded-lg border border-border p-3.5 hover:bg-surface"
+                  >
+                    <div className="font-medium text-text-muted">Live job titles</div>
+                    <div className="mt-1.5 font-semibold text-text tabular-nums">
+                      {coverage.liveRolesByState.READY} Ready ·{" "}
+                      {coverage.liveRolesByState.USABLE} Usable ·{" "}
+                      {coverage.liveRolesByState.NOT_READY} Not ready
+                    </div>
+                  </Link>
 
-                <Link
-                  href="/admin/coverage?tab=roles&status=DRAFT"
-                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
-                >
-                  <div className="font-medium text-text-muted">Draft roles waiting</div>
-                  <div className="mt-1.5 font-semibold text-text">
-                    {coverage.draftRolesByState.READY} Ready ·{" "}
-                    {coverage.draftRolesByState.USABLE} Usable ·{" "}
-                    {coverage.draftRolesByState.NOT_READY} Not ready
-                  </div>
-                  <div className="mt-1 text-[11px] text-text-muted">
-                    Coding roles — MCQ: {coverage.draftCodingRolesByMcqState.READY}R /{" "}
-                    {coverage.draftCodingRolesByMcqState.USABLE}U /{" "}
-                    {coverage.draftCodingRolesByMcqState.NOT_READY}NR · Coding:{" "}
-                    {coverage.draftCodingRolesByCodingState.READY}R /{" "}
-                    {coverage.draftCodingRolesByCodingState.USABLE}U /{" "}
-                    {coverage.draftCodingRolesByCodingState.NOT_READY}NR
-                  </div>
-                </Link>
+                  <Link
+                    href="/admin/coverage?tab=roles&status=DRAFT"
+                    className="rounded-lg border border-border p-3.5 hover:bg-surface"
+                  >
+                    <div className="font-medium text-text-muted">Draft job titles</div>
+                    <div className="mt-1.5 font-semibold text-text tabular-nums">
+                      {coverage.draftRolesByState.READY} Ready ·{" "}
+                      {coverage.draftRolesByState.USABLE} Usable ·{" "}
+                      {coverage.draftRolesByState.NOT_READY} Not ready
+                    </div>
+                  </Link>
 
-                <Link
-                  href="/admin/coverage?tab=skills&onlyZero=true"
-                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
-                >
-                  <div className="font-medium text-text-muted">Skills with 0 LIVE questions</div>
-                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
-                    {coverage.zeroQuestionSkillsCount}
-                  </div>
-                </Link>
-
-                <Link
-                  href="/admin/coverage?tab=areas"
-                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
-                >
-                  <div className="font-medium text-text-muted">
-                    Topic area / difficulty pairs below minimum
-                  </div>
-                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
-                    {coverage.generalPairsUnderMinCount}
-                  </div>
-                </Link>
-
-                <Link
-                  href="/admin/coverage?tab=ai"
-                  className="rounded-lg border border-border p-3.5 hover:bg-slate-50"
-                >
-                  <div className="font-medium text-text-muted">AI question share (30d)</div>
-                  <div className="mt-1.5 text-lg font-semibold text-text tabular-nums">
-                    {coverage.aiShare30dPercent}%
-                  </div>
-                </Link>
-
-                <div className="rounded-lg border border-border p-3.5">
-                  <div className="font-medium text-text-muted">Daily AI budgets</div>
-                  <div className="mt-1.5 font-semibold text-text tabular-nums">
-                    Admin remaining: {coverage.adminAiRemaining}/{coverage.adminAiDailyLimit} · Candidate used: {coverage.candidateAiUsedToday}/{coverage.candidateAiDailyLimit}
+                  <div className="rounded-lg border border-border p-3.5">
+                    <div className="font-medium text-text-muted">
+                      AI & code runner capacity
+                    </div>
+                    <div className="mt-1.5 font-semibold text-text tabular-nums">
+                      Admin AI remaining: {coverage.adminAiRemaining}/{coverage.adminAiDailyLimit}
+                    </div>
+                    <div className="mt-1 text-[11px] text-text-muted tabular-nums">
+                      Candidate AI used: {coverage.candidateAiUsedToday}/{coverage.candidateAiDailyLimit} · Code runs left: {coverage.candidateCodeRunsRemaining}/{coverage.candidateCodeRunsDailyLimit}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </CardContent>
+          </Card>
 
           {admin.role === "ADMIN_FULL" && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -407,7 +469,7 @@ export default async function AdminDashboardPage() {
                             </span>
                           </div>
                           <span
-                            className="shrink-0 text-text-muted"
+                            className="shrink-0 text-text-muted tabular-nums"
                             suppressHydrationWarning
                           >
                             {new Date(entry.createdAt).toLocaleString()}
@@ -455,12 +517,9 @@ export default async function AdminDashboardPage() {
                         </div>
                       </div>
                       {activeFullAdmins === 1 && (
-                        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                          <Shield className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-700" />
-                          <span>
-                            Only one active Full admin exists. Add a second Full admin as backup.
-                          </span>
-                        </div>
+                        <InlineAlert variant="warning">
+                          Only one active Full admin exists. Add a second Full admin as backup.
+                        </InlineAlert>
                       )}
                     </>
                   )}
@@ -471,52 +530,5 @@ export default async function AdminDashboardPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  helper,
-  badges,
-  icon,
-}: {
-  label: string;
-  value: number;
-  helper?: string;
-  badges?: Array<{ label: string; status: "LIVE" | "DRAFT" }>;
-  icon: React.ReactNode;
-}) {
-  return (
-    <Card className="border-border bg-white">
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-text-muted">{label}</span>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 border border-brand-100">
-            {icon}
-          </div>
-        </div>
-        <div className="mt-3 text-2xl font-semibold text-text tabular-nums">
-          {value}
-        </div>
-        {helper && <p className="mt-1 text-xs text-text-muted">{helper}</p>}
-        {badges && (
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {badges.map((b) => (
-              <span
-                key={b.label}
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                  b.status === "LIVE"
-                    ? "bg-blue-50 border-blue-200 text-blue-700"
-                    : "bg-slate-100 border-slate-200 text-slate-700"
-                }`}
-              >
-                {b.label}
-              </span>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }

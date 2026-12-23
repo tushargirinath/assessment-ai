@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getAiServiceUrl } from "@/lib/ai-client";
+import { checkUserQuotaReadRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = await checkUserQuotaReadRateLimit(user.id);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.resetTimeMs);
   }
 
   try {

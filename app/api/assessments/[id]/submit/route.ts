@@ -3,6 +3,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { finalizeAssessment } from "@/lib/assessment-finalizer";
 import { getOrGenerateAssessmentReport } from "@/lib/report-service";
+import { checkUserSubmitRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 
 export async function POST(
   _request: NextRequest,
@@ -12,6 +14,11 @@ export async function POST(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkUserSubmitRateLimit(user.id);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.resetTimeMs);
     }
 
     const { id } = await params;
@@ -36,18 +43,14 @@ export async function POST(
 
     // Warm report generation asynchronously so it is ready by the time result page renders
     getOrGenerateAssessmentReport(id, user.id).catch((err) =>
-      console.warn("Async report pre-warming notice:", err?.message || err)
+      console.warn("Async report pre-warming notice:", err instanceof Error ? err.name : "Error")
     );
 
     return NextResponse.json({
       success: true,
       result: resultDto,
     });
-  } catch (err: any) {
-    console.error("Error submitting assessment:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to submit assessment" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "POST /api/assessments/[id]/submit", "Failed to submit assessment");
   }
 }

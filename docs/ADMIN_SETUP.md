@@ -92,6 +92,8 @@ Per-file limits remain fixed at **2 MB** and **500 rows** (200 for coding questi
 - `IMPORT_VALIDATE_PER_HOUR` (default `120`): Maximum fresh file validations per admin per rolling hour. Resolving unknown names on an already-validated job updates it in-place and does not consume a validation slot.
 - `IMPORT_COMMIT_PER_HOUR` (default `60`): Maximum import commits per admin per rolling hour.
 - `ADMIN_IMPORT_ROWS_PER_DAY` (default `10000`): Maximum total rows an admin can commit per UTC day (computed from `admin_import_jobs` committed since `00:00 UTC`).
+- `IMPORT_MAX_NEW_SKILLS` (default `30`), `IMPORT_MAX_NEW_JOB_TITLES` (default `10`), `IMPORT_MAX_NEW_AREAS` (default `5`), `IMPORT_MAX_NEW_CATEGORIES` (default `1`): Maximum new catalog entities that One-Click Import can create in a single import.
+- `IMPORT_LIVE_MAX_PROBLEM_RATE` (default `0.2`): Maximum share of skipped or auto-fixed rows before One-Click Import saves the whole batch as `DRAFT` for review.
 
 ---
 

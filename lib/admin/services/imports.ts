@@ -6,7 +6,12 @@ import { can } from "@/lib/admin/permissions";
 import { writeAudit } from "@/lib/admin/audit";
 import { AdminApiError } from "@/lib/admin/api";
 import { revalidateCatalog } from "@/lib/catalog/cache";
-import { resolveUniqueSlugAndId } from "@/lib/admin/slug";
+import {
+  normalizeCatalogName,
+  normalizeSkillDisplayName,
+  normalizeSkillGroup,
+  resolveUniqueSlugAndId,
+} from "@/lib/admin/slug";
 import {
   SKILL_ALIASES,
   compactSkillKey,
@@ -16,8 +21,26 @@ import {
 import {
   CreateCodingQuestionSchema,
   CreateMcqQuestionSchema,
+  hasCaseOnlyOptionDuplicates,
   normalizeQuestionForDupCheck,
 } from "@/lib/admin/validations/questions";
+import {
+  buildSmartImportPlan,
+  planItemKey,
+  type CatalogSnapshot,
+  type ObservedTagUsage,
+} from "@/lib/admin/imports/resolve";
+import {
+  getOrCreateObserved,
+  indexSmartPlanByRaw,
+  validateNewEntityName,
+  validatePlanDecisionsAgainstSnapshot,
+} from "@/lib/admin/imports/smartHelpers";
+import {
+  computeCodingCoverageState,
+  computeMcqCoverageState,
+  lowerCoverageState,
+} from "@/lib/admin/coverage/definitions";
 import {
   CreateJobDescriptionSchema,
   bandToExperienceLevel,
@@ -64,10 +87,15 @@ import type {
   ImportJobStatus,
   ImportKind,
   ImportOptions,
+  ImportPublishEntityDTO,
+  ImportPublishPreviewDTO,
+  ImportPublishResultDTO,
+  ImportRowOverrideDTO,
   ImportRowResultDTO,
   ImportUndoResultDTO,
   ImportValidationSummaryDTO,
   SkillMappingChoice,
+  SmartImportPlanDTO,
   UnresolvedTagItemDTO,
 } from "@/lib/admin/dto/imports";
 
@@ -275,6 +303,7 @@ interface CatalogMaps {
   existingJdByKey: Map<string, string>;
   mcqBySkill: Map<string, Array<{ id: string; tokens: Set<string> }>>;
   codingBySkill: Map<string, Array<{ id: string; tokens: Set<string> }>>;
+  snapshot: CatalogSnapshot;
 }
 
 function tokenizeSimple(text: string): Set<string> {
@@ -294,7 +323,7 @@ async function loadCatalogMaps(
   kind: ImportKind,
   db: AnyDb
 ): Promise<CatalogMaps> {
-  const [skills, areas, jobTitles] = await Promise.all([
+  const [skills, areas, jobTitles, categories] = await Promise.all([
     db.skill.findMany({
       select: {
         id: true,
@@ -302,25 +331,43 @@ async function loadCatalogMaps(
         normalizedName: true,
         publish_status: true,
         active: true,
+        groupName: true,
       },
     }),
     db.areaOfInterest.findMany({
       select: {
         id: true,
         name: true,
+        categoryId: true,
+        publish_status: true,
         active: true,
+        displayOrder: true,
         assessmentClassification: true,
-        category: { select: { name: true } },
+        category: { select: { name: true, kind: true } },
       },
     }),
     db.jobTitle.findMany({
       select: {
         id: true,
         name: true,
+        areaOfInterestId: true,
+        assessmentFlow: true,
+        publish_status: true,
         active: true,
+        created_by: true,
         areaOfInterest: {
           select: { name: true, assessmentClassification: true },
         },
+      },
+    }),
+    db.category.findMany({
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        publish_status: true,
+        active: true,
+        displayOrder: true,
       },
     }),
   ]);
@@ -521,6 +568,56 @@ async function loadCatalogMaps(
     }
   }
 
+  const snapshot: CatalogSnapshot = {
+    categories: categories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      kind: c.kind === "TOPIC_TRACK" ? "TOPIC_TRACK" : "JOB_TRACK",
+      publishStatus: c.publish_status,
+      active: c.active,
+      displayOrder: c.displayOrder,
+    })),
+    areas: areas.map((a) => ({
+      id: a.id,
+      name: a.name,
+      categoryId: a.categoryId,
+      categoryName: a.category.name,
+      categoryKind: a.category.kind === "TOPIC_TRACK" ? "TOPIC_TRACK" : "JOB_TRACK",
+      classification:
+        a.assessmentClassification === "GENERAL" ? "GENERAL" : "ROLE_BASED",
+      publishStatus: a.publish_status,
+      active: a.active,
+      displayOrder: a.displayOrder,
+    })),
+    jobTitles: jobTitles.map((j) => ({
+      id: j.id,
+      name: j.name,
+      areaId: j.areaOfInterestId,
+      areaName: j.areaOfInterest.name,
+      areaClassification:
+        j.areaOfInterest.assessmentClassification === "GENERAL"
+          ? "GENERAL"
+          : "ROLE_BASED",
+      assessmentFlow:
+        j.assessmentFlow === "CODING"
+          ? "CODING"
+          : j.assessmentFlow === "BASIC_MCQ"
+          ? "BASIC_MCQ"
+          : "BASIC_SKILLS_MCQ",
+      publishStatus: j.publish_status,
+      active: j.active,
+      createdBy: j.created_by,
+    })),
+    skills: skills.map((s) => ({
+      id: s.id,
+      name: s.name,
+      normalizedName: s.normalizedName,
+      publishStatus: s.publish_status,
+      active: s.active,
+      groupName: s.groupName,
+    })),
+  };
+
   return {
     skillByNorm,
     skillByCompact,
@@ -539,6 +636,7 @@ async function loadCatalogMaps(
     existingJdByKey,
     mcqBySkill,
     codingBySkill,
+    snapshot,
   };
 }
 
@@ -872,6 +970,50 @@ interface PreparedJdRow {
 
 interface DryRunEvaluation {
   summary: Omit<ImportValidationSummaryDTO, "jobId">;
+  smartPlan: SmartImportPlanDTO;
+  observedTags: {
+    skills: Array<{
+      rawName: string;
+      rowCount: number;
+      coJobTitles: string[];
+      coAreas: string[];
+      coCategories: string[];
+      coSkills: string[];
+      coAssessmentTypes: string[];
+      coSkillGroups: string[];
+    }>;
+    areas: Array<{
+      rawName: string;
+      rowCount: number;
+      coJobTitles: string[];
+      coAreas: string[];
+      coCategories: string[];
+      coSkills: string[];
+      coAssessmentTypes: string[];
+      coSkillGroups: string[];
+    }>;
+    jobTitles: Array<{
+      rawName: string;
+      rowCount: number;
+      coJobTitles: string[];
+      coAreas: string[];
+      coCategories: string[];
+      coSkills: string[];
+      coAssessmentTypes: string[];
+      coSkillGroups: string[];
+    }>;
+    categories: Array<{
+      rawName: string;
+      rowCount: number;
+      coJobTitles: string[];
+      coAreas: string[];
+      coCategories: string[];
+      coSkills: string[];
+      coAssessmentTypes: string[];
+      coSkillGroups: string[];
+    }>;
+    hasStatusLive: boolean;
+  };
   preparedMcqs: PreparedMcqRow[];
   preparedCodings: PreparedCodingRow[];
   preparedJds: PreparedJdRow[];
@@ -959,8 +1101,17 @@ function evaluateImportRows(params: {
   parsed: ParsedSpreadsheetResult;
   options: ImportOptions;
   maps: CatalogMaps;
+  admin?: AdminUser;
+  rowOverrides?: Record<string, ImportRowOverrideDTO>;
 }): DryRunEvaluation {
   validateUserMappings(params.options, params.maps);
+  const planErr = validatePlanDecisionsAgainstSnapshot(
+    params.options,
+    params.maps.snapshot
+  );
+  if (planErr) {
+    throw new AdminApiError(planErr, 400);
+  }
 
   const specs = IMPORT_COLUMN_SPECS[params.kind];
   const canonicalKeys = new Set(specs.map((s) => s.key));
@@ -1016,6 +1167,25 @@ function evaluateImportRows(params: {
   }
 
   if (missingRequiredColumns.length > 0) {
+    const emptyPlan: SmartImportPlanDTO = {
+      useExistingCount: 0,
+      mapToExistingCount: 0,
+      createNewCount: 0,
+      needsDecisionCount: 0,
+      isAllAutomatic: true,
+      summaryText: "No catalog tags to resolve.",
+      items: [],
+      linkSkillsToJobTitles: false,
+      linkSkillsExplanation: "",
+      canLinkSkillsToSelectedJobTitles: true,
+      statusLivePreselectsPublish: false,
+      caps: {
+        skills: { count: 0, max: 20 },
+        jobTitles: { count: 0, max: 10 },
+        areas: { count: 0, max: 5 },
+        categories: { count: 0, max: 1 },
+      },
+    };
     return {
       summary: {
         kind: params.kind,
@@ -1033,7 +1203,16 @@ function evaluateImportRows(params: {
         suggestedTemplate: teamHeaderHits >= 2 ? "team" : "standard",
         unknownColumns,
         nearDuplicateCapped: false,
+        smartPlan: emptyPlan,
         rows: [],
+      },
+      smartPlan: emptyPlan,
+      observedTags: {
+        skills: [],
+        areas: [],
+        jobTitles: [],
+        categories: [],
+        hasStatusLive: false,
       },
       preparedMcqs: [],
       preparedCodings: [],
@@ -1052,10 +1231,225 @@ function evaluateImportRows(params: {
     return row.cellMeta[idx];
   };
 
-  const pendingNewSkills = new Map<string, { name: string; normalizedName: string }>();
+  // Pass 1: collect all distinct catalog tags and co-occurrences for Smart Import Plan
+  const observedSkills = new Map<string, ObservedTagUsage>();
+  const observedAreas = new Map<string, ObservedTagUsage>();
+  const observedJobTitles = new Map<string, ObservedTagUsage>();
+  const observedCategories = new Map<string, ObservedTagUsage>();
+  let hasStatusLive = false;
+
+  for (const row of params.parsed.rows) {
+    const statusRaw = getCell(row, "status").trim();
+    if (statusRaw.toUpperCase() === "LIVE") hasStatusLive = true;
+
+    const skillsList = getCell(row, "skills")
+      .split("|")
+      .map((s) => s.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+    const areasList = getCell(row, "areas")
+      .split("|")
+      .map((s) => s.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+    const jtsRawCell =
+      params.kind === "JOB_DESCRIPTION"
+        ? getCell(row, "job_title")
+        : getCell(row, "job_titles");
+    const jtsList = jtsRawCell
+      .split("|")
+      .map((s) => s.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+    const catList = getCell(row, "category")
+      .split("|")
+      .map((s) => s.trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+    const assessmentTypeVal = getCell(row, "assessment_type").trim();
+    const skillGroupVal = getCell(row, "skill_group").trim();
+
+    for (const s of skillsList) {
+      const obs = getOrCreateObserved(observedSkills, s);
+      obs.rowCount++;
+      for (const j of jtsList) obs.coJobTitles.add(j);
+      for (const a of areasList) obs.coAreas.add(a);
+      for (const c of catList) obs.coCategories.add(c);
+      if (skillGroupVal) obs.coSkillGroups.add(skillGroupVal);
+    }
+    for (const a of areasList) {
+      const obs = getOrCreateObserved(observedAreas, a);
+      obs.rowCount++;
+      for (const j of jtsList) obs.coJobTitles.add(j);
+      for (const c of catList) obs.coCategories.add(c);
+      for (const s of skillsList) obs.coSkills.add(s);
+    }
+    for (const j of jtsList) {
+      const obs = getOrCreateObserved(observedJobTitles, j);
+      obs.rowCount++;
+      for (const a of areasList) obs.coAreas.add(a);
+      for (const c of catList) obs.coCategories.add(c);
+      for (const s of skillsList) obs.coSkills.add(s);
+      if (assessmentTypeVal) obs.coAssessmentTypes.add(assessmentTypeVal);
+    }
+    for (const c of catList) {
+      const obs = getOrCreateObserved(observedCategories, c);
+      obs.rowCount++;
+      for (const a of areasList) obs.coAreas.add(a);
+      for (const j of jtsList) obs.coJobTitles.add(j);
+    }
+  }
+
+  const smartPlan = buildSmartImportPlan({
+    snapshot: params.maps.snapshot,
+    observed: {
+      skills: observedSkills,
+      areas: observedAreas,
+      jobTitles: observedJobTitles,
+      categories: observedCategories,
+      hasStatusLive,
+    },
+    options: params.options,
+    adminRole: params.admin?.role ?? "ADMIN_FULL",
+    adminUserId: params.admin?.userId ?? "",
+  });
+  const planLookup = indexSmartPlanByRaw(smartPlan);
+
+  const pendingNewSkills = new Map<
+    string,
+    { name: string; normalizedName: string; skillGroup?: string }
+  >();
   const unknownSkillCounts = new Map<string, number>();
   const unknownAreaCounts = new Map<string, number>();
   const unknownJtCounts = new Map<string, number>();
+
+  const resolveSmartSkill = (rawToken: string) => {
+    const trimmed = rawToken.trim().replace(/\s+/g, " ");
+    if (!trimmed) return { displayName: "", error: "Empty skill name" };
+    const planItem = planLookup.skillByRaw.get(trimmed);
+    if (!planItem) {
+      return resolveSkillToken(
+        trimmed,
+        params.maps,
+        params.options,
+        pendingNewSkills,
+        unknownSkillCounts
+      );
+    }
+    if (planItem.selectedAction === "IGNORE") {
+      return {
+        displayName: "",
+        ignored: true,
+        warning: `Ignored skill tag "${trimmed}".`,
+      };
+    }
+    if (planItem.group === "NEEDS_DECISION") {
+      return {
+        displayName: trimmed,
+        error: planItem.blockedReason ?? planItem.reason,
+      };
+    }
+    if (
+      (planItem.selectedAction === "USE_EXISTING" ||
+        planItem.selectedAction === "MAP" ||
+        planItem.selectedAction === "RESTORE") &&
+      planItem.targetId
+    ) {
+      const display = planItem.targetName ?? trimmed;
+      const warn =
+        planItem.selectedAction === "RESTORE"
+          ? `Skill "${display}" will be restored as Draft.`
+          : planItem.targetStatus === "DRAFT"
+          ? `Skill "${display}" is Draft (candidates will not see it until published).`
+          : undefined;
+      return {
+        skillId: planItem.targetId,
+        displayName: display,
+        warning: warn,
+      };
+    }
+    // CREATE
+    const nameErr = validateNewEntityName("SKILL", trimmed);
+    if (nameErr) {
+      return { displayName: trimmed, error: nameErr };
+    }
+    const norm = normalizeSkillName(trimmed);
+    if (!pendingNewSkills.has(norm)) {
+      pendingNewSkills.set(norm, {
+        name: trimmed,
+        normalizedName: norm,
+        skillGroup: planItem.skillGroup,
+      });
+    }
+    return {
+      pendingNewKey: norm,
+      displayName: `${trimmed} (new draft)`,
+    };
+  };
+
+  const resolveSmartArea = (rawToken: string): {
+    areaId?: string;
+    ignored?: boolean;
+    warning?: string;
+    error?: string;
+  } => {
+    const trimmed = rawToken.trim().replace(/\s+/g, " ");
+    const planItem = planLookup.areaByRaw.get(trimmed);
+    if (!planItem) {
+      return resolveAreaToken(trimmed, params.maps, params.options, unknownAreaCounts);
+    }
+    if (planItem.selectedAction === "IGNORE") {
+      return { ignored: true, warning: `Ignored area tag "${trimmed}".` };
+    }
+    if (planItem.group === "NEEDS_DECISION") {
+      return { error: planItem.blockedReason ?? planItem.reason };
+    }
+    if (
+      (planItem.selectedAction === "USE_EXISTING" ||
+        planItem.selectedAction === "MAP" ||
+        planItem.selectedAction === "USE_JOB_TITLE_AREA" ||
+        planItem.selectedAction === "RESTORE") &&
+      planItem.targetId
+    ) {
+      return { areaId: planItem.targetId };
+    }
+    const nameErr = validateNewEntityName("AREA", trimmed);
+    if (nameErr) return { error: nameErr };
+    return { areaId: `__NEW_AREA__:${trimmed}` };
+  };
+
+  const resolveSmartJobTitle = (rawToken: string): {
+    jobTitleId?: string;
+    jobTitleName?: string;
+    ignored?: boolean;
+    warning?: string;
+    error?: string;
+  } => {
+    const trimmed = rawToken.trim().replace(/\s+/g, " ");
+    const planItem = planLookup.jobTitleByRaw.get(trimmed);
+    if (!planItem) {
+      return resolveJobTitleToken(trimmed, params.maps, params.options, unknownJtCounts);
+    }
+    if (planItem.selectedAction === "IGNORE") {
+      return { ignored: true, warning: `Ignored job title tag "${trimmed}".` };
+    }
+    if (planItem.group === "NEEDS_DECISION") {
+      return { error: planItem.blockedReason ?? planItem.reason };
+    }
+    if (
+      (planItem.selectedAction === "USE_EXISTING" ||
+        planItem.selectedAction === "MAP" ||
+        planItem.selectedAction === "RESTORE") &&
+      planItem.targetId
+    ) {
+      return {
+        jobTitleId: planItem.targetId,
+        jobTitleName: planItem.targetName ?? trimmed,
+      };
+    }
+    const nameErr = validateNewEntityName("JOB_TITLE", trimmed);
+    if (nameErr) return { error: nameErr };
+    return {
+      jobTitleId: `__NEW_JT__:${trimmed}`,
+      jobTitleName: trimmed,
+    };
+  };
 
   const seenExternalRefs = new Map<string, number>();
   const seenInFileMcq = new Map<string, number>();
@@ -1123,13 +1517,16 @@ function evaluateImportRows(params: {
     }
 
     if (rowKind === "MCQ") {
-      const qText = getCell(row, "question_text");
-      const optA = getCell(row, "option_a");
-      const optB = getCell(row, "option_b");
-      const optC = getCell(row, "option_c");
-      const optD = getCell(row, "option_d");
-      const correctRaw = getCell(row, "correct_option").trim().toUpperCase();
-      const diffRaw = getCell(row, "difficulty");
+      const override = params.rowOverrides?.[String(row.rowNumber)];
+      const qText = override ? override.questionText : getCell(row, "question_text");
+      const optA = override ? override.optionA : getCell(row, "option_a");
+      const optB = override ? override.optionB : getCell(row, "option_b");
+      const optC = override ? override.optionC : getCell(row, "option_c");
+      const optD = override ? override.optionD : getCell(row, "option_d");
+      const correctRaw = override
+        ? override.correctOption
+        : getCell(row, "correct_option").trim().toUpperCase();
+      const diffRaw = override ? override.difficulty : getCell(row, "difficulty");
       const explanation = getCell(row, "explanation");
       const skillsRaw = getCell(row, "skills");
       const areasRaw = getCell(row, "areas");
@@ -1150,13 +1547,7 @@ function evaluateImportRows(params: {
       const skillIds: string[] = [];
       const pendingSkillKeys: string[] = [];
       for (const tok of skillTokens) {
-        const res = resolveSkillToken(
-          tok,
-          params.maps,
-          params.options,
-          pendingNewSkills,
-          unknownSkillCounts
-        );
+        const res = resolveSmartSkill(tok);
         if (res.error) errors.push(res.error);
         if (res.warning) warnings.push(res.warning);
         if (res.skillId && !skillIds.includes(res.skillId)) {
@@ -1175,7 +1566,7 @@ function evaluateImportRows(params: {
         .filter(Boolean);
       const areaIds: string[] = [];
       for (const tok of areaTokens) {
-        const res = resolveAreaToken(tok, params.maps, params.options, unknownAreaCounts);
+        const res = resolveSmartArea(tok);
         if (res.error) errors.push(res.error);
         if (res.warning) warnings.push(res.warning);
         if (res.areaId && !areaIds.includes(res.areaId)) {
@@ -1192,7 +1583,7 @@ function evaluateImportRows(params: {
         jobTitleIds.push(params.options.defaultJobTitleId);
       } else {
         for (const tok of jtTokens) {
-          const res = resolveJobTitleToken(tok, params.maps, params.options, unknownJtCounts);
+          const res = resolveSmartJobTitle(tok);
           if (res.error) errors.push(res.error);
           if (res.warning) warnings.push(res.warning);
           if (res.jobTitleId && !jobTitleIds.includes(res.jobTitleId)) {
@@ -1225,6 +1616,8 @@ function evaluateImportRows(params: {
         for (const issue of zodRes.error.errors) {
           errors.push(issue.message);
         }
+      } else if (hasCaseOnlyOptionDuplicates(zodRes.data.options)) {
+        warnings.push("Two or more options differ only by letter case.");
       }
 
       let isSkippedDup = false;
@@ -1397,13 +1790,7 @@ function evaluateImportRows(params: {
       const skillIds: string[] = [];
       const pendingSkillKeys: string[] = [];
       for (const tok of skillTokens) {
-        const res = resolveSkillToken(
-          tok,
-          params.maps,
-          params.options,
-          pendingNewSkills,
-          unknownSkillCounts
-        );
+        const res = resolveSmartSkill(tok);
         if (res.error) errors.push(res.error);
         if (res.warning) warnings.push(res.warning);
         if (res.skillId && !skillIds.includes(res.skillId)) {
@@ -1425,7 +1812,7 @@ function evaluateImportRows(params: {
         jobTitleIds.push(params.options.defaultJobTitleId);
       } else {
         for (const tok of jtTokens) {
-          const res = resolveJobTitleToken(tok, params.maps, params.options, unknownJtCounts);
+          const res = resolveSmartJobTitle(tok);
           if (res.error) errors.push(res.error);
           if (res.warning) warnings.push(res.warning);
           if (res.jobTitleId && !jobTitleIds.includes(res.jobTitleId)) {
@@ -1557,7 +1944,7 @@ function evaluateImportRows(params: {
           resolvedJobTitleName = def.name;
         }
       } else {
-        const jtRes = resolveJobTitleToken(jtRaw, params.maps, params.options, unknownJtCounts);
+        const jtRes = resolveSmartJobTitle(jtRaw);
         if (jtRes.error) errors.push(jtRes.error);
         if (jtRes.warning) warnings.push(jtRes.warning);
         resolvedJobTitleId = jtRes.jobTitleId ?? "";
@@ -1586,13 +1973,7 @@ function evaluateImportRows(params: {
 
       if (skillTokens.length > 0) {
         for (const tok of skillTokens) {
-          const res = resolveSkillToken(
-            tok,
-            params.maps,
-            params.options,
-            pendingNewSkills,
-            unknownSkillCounts
-          );
+          const res = resolveSmartSkill(tok);
           if (res.error) errors.push(res.error);
           if (res.warning) warnings.push(res.warning);
           if (res.skillId && !skillIds.includes(res.skillId)) {
@@ -1748,6 +2129,18 @@ function evaluateImportRows(params: {
 
   const answerBalance = computeAnswerBalance(preparedMcqs);
 
+  const serializeObserved = (map: Map<string, ObservedTagUsage>) =>
+    Array.from(map.values()).map((o) => ({
+      rawName: o.rawName,
+      rowCount: o.rowCount,
+      coJobTitles: Array.from(o.coJobTitles),
+      coAreas: Array.from(o.coAreas),
+      coCategories: Array.from(o.coCategories),
+      coSkills: Array.from(o.coSkills),
+      coAssessmentTypes: Array.from(o.coAssessmentTypes),
+      coSkillGroups: Array.from(o.coSkillGroups),
+    }));
+
   return {
     summary: {
       kind: params.kind,
@@ -1758,7 +2151,10 @@ function evaluateImportRows(params: {
       warningRows,
       errorRows,
       skippedDuplicates,
-      skillsToCreate: Array.from(pendingNewSkills.values()),
+      skillsToCreate: Array.from(pendingNewSkills.values()).map((s) => ({
+        name: s.name,
+        normalizedName: s.normalizedName,
+      })),
       missingRequiredColumns,
       foundColumns,
       requiredColumns,
@@ -1766,7 +2162,17 @@ function evaluateImportRows(params: {
       nearDuplicateCapped,
       unresolvedNames,
       answerBalance,
+      smartPlan,
+      overrideCount: params.rowOverrides ? Object.keys(params.rowOverrides).length : 0,
       rows,
+    },
+    smartPlan,
+    observedTags: {
+      skills: serializeObserved(observedSkills),
+      areas: serializeObserved(observedAreas),
+      jobTitles: serializeObserved(observedJobTitles),
+      categories: serializeObserved(observedCategories),
+      hasStatusLive,
     },
     preparedMcqs,
     preparedCodings,
@@ -1793,20 +2199,33 @@ export async function validateImport(
 
   // If re-validating an existing VALIDATED job (e.g., resolving unknown names),
   // update that job in-place without consuming another upload rate-limit slot.
-  let existingRevalJob: { id: string } | null = null;
+  let existingRevalJob: {
+    id: string;
+    rowOverrides?: Record<string, ImportRowOverrideDTO>;
+  } | null = null;
   if (params.revalidationJobId) {
     const found = await db.admin_import_jobs.findUnique({
       where: { id: params.revalidationJobId },
-      select: { id: true, admin_user_id: true, status: true, file_hash: true, kind: true },
+      select: {
+        id: true,
+        admin_user_id: true,
+        status: true,
+        file_hash: true,
+        kind: true,
+        summary: true,
+      },
     });
     if (
       found &&
-      found.admin_user_id === admin.userId &&
+      (found.admin_user_id === admin.userId || can(admin.role, "edit_any")) &&
       found.status === "VALIDATED" &&
       found.file_hash === fileHash &&
       found.kind === params.kind
     ) {
-      existingRevalJob = { id: found.id };
+      const prevSum = (found.summary ?? {}) as {
+        rowOverrides?: Record<string, ImportRowOverrideDTO>;
+      };
+      existingRevalJob = { id: found.id, rowOverrides: prevSum.rowOverrides };
     }
   }
 
@@ -1838,7 +2257,17 @@ export async function validateImport(
     parsed,
     options: params.options,
     maps,
+    admin,
+    rowOverrides: existingRevalJob?.rowOverrides,
   });
+
+  const effectiveOptions: ImportOptions = {
+    ...params.options,
+    ...(evaluated.summary.answerBalance?.recommendShuffle &&
+    params.options.shuffleOptions === undefined
+      ? { shuffleOptions: true }
+      : {}),
+  };
 
   const summaryPayload = {
     rows: evaluated.summary.rows,
@@ -1847,6 +2276,11 @@ export async function validateImport(
     nearDuplicateCapped: evaluated.summary.nearDuplicateCapped,
     unknownColumns: evaluated.summary.unknownColumns,
     answerBalance: evaluated.summary.answerBalance,
+    smartPlan: evaluated.smartPlan,
+    observedTags: evaluated.observedTags,
+    ...(existingRevalJob?.rowOverrides
+      ? { rowOverrides: existingRevalJob.rowOverrides }
+      : {}),
   } as unknown as Prisma.InputJsonValue;
 
   if (existingRevalJob) {
@@ -1856,7 +2290,7 @@ export async function validateImport(
         total_rows: evaluated.summary.totalRows,
         valid_rows: evaluated.summary.validRows,
         error_rows: evaluated.summary.errorRows,
-        options: params.options as unknown as Prisma.InputJsonValue,
+        options: effectiveOptions as unknown as Prisma.InputJsonValue,
         summary: summaryPayload,
       },
     });
@@ -1879,7 +2313,7 @@ export async function validateImport(
       valid_rows: evaluated.summary.validRows,
       error_rows: evaluated.summary.errorRows,
       created_count: 0,
-      options: params.options as unknown as Prisma.InputJsonValue,
+      options: effectiveOptions as unknown as Prisma.InputJsonValue,
       summary: summaryPayload,
     },
   });
@@ -1957,6 +2391,11 @@ export async function commitImport(
     );
   }
 
+  const previousSummary = (job.summary ?? {}) as {
+    rows?: ImportRowResultDTO[];
+    rowOverrides?: Record<string, ImportRowOverrideDTO>;
+  };
+
   // (a) Re-validate against CURRENT database BEFORE transaction
   const parsed = await parseImportFileBuffer({
     kind,
@@ -1972,6 +2411,8 @@ export async function commitImport(
     parsed,
     options: params.options,
     maps,
+    admin,
+    rowOverrides: previousSummary.rowOverrides,
   });
 
   if (evaluated.summary.missingRequiredColumns.length > 0) {
@@ -1981,7 +2422,23 @@ export async function commitImport(
     );
   }
 
-  const previousSummary = (job.summary ?? {}) as { rows?: ImportRowResultDTO[] };
+  if (evaluated.smartPlan.needsDecisionCount > 0) {
+    throw new AdminApiError(
+      "Resolve all pending plan decisions before importing.",
+      400
+    );
+  }
+
+  if (
+    params.options.linkSkillsToJobTitles &&
+    !evaluated.smartPlan.canLinkSkillsToSelectedJobTitles
+  ) {
+    throw new AdminApiError(
+      "Add-only admins cannot link skills to existing Live job titles or another admin's draft.",
+      403
+    );
+  }
+
   const prevRowMap = new Map(
     (previousSummary.rows ?? []).map((r) => [r.rowNumber, r.status])
   );
@@ -2082,7 +2539,16 @@ export async function commitImport(
     }
   }
 
+  const createdCategoryIds: string[] = [];
+  const createdAreaIds: string[] = [];
+  const createdJobTitleIds: string[] = [];
   const createdSkillIds: string[] = [];
+  const createdEntitiesSummary: Array<{
+    entityType: "CATEGORY" | "AREA" | "JOB_TITLE" | "SKILL";
+    id: string;
+    name: string;
+  }> = [];
+  let linksCreatedCount = 0;
   const createdIds: string[] = [];
   const committedAt = new Date();
   const storedFileHash =
@@ -2112,20 +2578,238 @@ export async function commitImport(
       );
     }
 
-    // 1. Create missing skills as DRAFT
+    const plan = evaluated.smartPlan;
+    const newCategoryIdByRaw = new Map<string, string>();
+    const newAreaIdByRaw = new Map<string, string>();
+    const newJobTitleIdByRaw = new Map<string, string>();
     const newSkillIdByNorm = new Map<string, string>();
-    for (const sk of evaluated.summary.skillsToCreate) {
+    const newSkillIdByRaw = new Map<string, string>();
+
+    const usedCategoryIds = new Set<string>();
+    const usedAreaIds = new Set<string>();
+    const usedJobTitleIds = new Set<string>();
+    const usedSkillIds = new Set<string>();
+
+    // 0. Restore any ARCHIVED_MATCH items selected for RESTORE
+    for (const item of plan.items) {
+      if (item.selectedAction !== "RESTORE" || !item.targetId) continue;
+      if (item.entityKind === "CATEGORY") {
+        await tx.category.update({
+          where: { id: item.targetId },
+          data: { active: true, publish_status: "DRAFT", updated_by: admin.userId, updated_at: committedAt },
+        });
+        usedCategoryIds.add(item.targetId);
+      } else if (item.entityKind === "AREA") {
+        await tx.areaOfInterest.update({
+          where: { id: item.targetId },
+          data: { active: true, publish_status: "DRAFT", updated_by: admin.userId, updated_at: committedAt },
+        });
+        usedAreaIds.add(item.targetId);
+      } else if (item.entityKind === "JOB_TITLE") {
+        await tx.jobTitle.update({
+          where: { id: item.targetId },
+          data: { active: true, publish_status: "DRAFT", updated_by: admin.userId, updated_at: committedAt },
+        });
+        usedJobTitleIds.add(item.targetId);
+      } else if (item.entityKind === "SKILL") {
+        await tx.skill.update({
+          where: { id: item.targetId },
+          data: { active: true, publish_status: "DRAFT", updated_by: admin.userId, updated_at: committedAt },
+        });
+        usedSkillIds.add(item.targetId);
+      }
+      await writeAudit(tx, {
+        adminUserId: admin.userId,
+        action: "RESTORE",
+        entityType: item.entityKind === "AREA" ? "AREA" : item.entityKind,
+        entityId: item.targetId,
+        after: { active: true, publishStatus: "DRAFT", source: "import", importJobId: job.id },
+      });
+    }
+
+    // Track existing/mapped items for publish-import
+    for (const item of plan.items) {
+      if (!item.targetId) continue;
+      if (item.entityKind === "CATEGORY") usedCategoryIds.add(item.targetId);
+      else if (item.entityKind === "AREA") usedAreaIds.add(item.targetId);
+      else if (item.entityKind === "JOB_TITLE") usedJobTitleIds.add(item.targetId);
+      else if (item.entityKind === "SKILL") usedSkillIds.add(item.targetId);
+    }
+
+    // 1a. Create NEW categories (DRAFT)
+    let nextCatOrder =
+      maps.snapshot.categories.reduce((m, c) => Math.max(m, c.displayOrder), -1) + 1;
+    for (const item of plan.items) {
+      if (item.entityKind !== "CATEGORY" || item.selectedAction !== "CREATE") continue;
+      const cleanName = normalizeCatalogName(item.rawName);
+      const { slug, id: catId } = await resolveUniqueSlugAndId(
+        tx,
+        "category",
+        cleanName,
+        "cat"
+      );
+      const catKind = item.categoryKind ?? "JOB_TRACK";
+      await tx.category.create({
+        data: {
+          id: catId,
+          name: cleanName,
+          slug,
+          kind: catKind,
+          displayOrder: nextCatOrder++,
+          publish_status: "DRAFT",
+          active: true,
+          created_by: admin.userId,
+          updated_by: admin.userId,
+          updated_at: committedAt,
+        },
+      });
+      newCategoryIdByRaw.set(item.rawName, catId);
+      createdCategoryIds.push(catId);
+      createdEntitiesSummary.push({ entityType: "CATEGORY", id: catId, name: cleanName });
+      await writeAudit(tx, {
+        adminUserId: admin.userId,
+        action: "CREATE",
+        entityType: "CATEGORY",
+        entityId: catId,
+        after: { name: cleanName, kind: catKind, publishStatus: "DRAFT", source: "import", importJobId: job.id },
+      });
+    }
+
+    // 1b. Create NEW areas (DRAFT)
+    let nextAreaOrder =
+      maps.snapshot.areas.reduce((m, a) => Math.max(m, a.displayOrder), -1) + 1;
+    for (const item of plan.items) {
+      if (item.entityKind !== "AREA" || item.selectedAction !== "CREATE") continue;
+      const cleanName = normalizeCatalogName(item.rawName);
+      let catId = item.parentId ?? plan.defaultCategoryIdForNewAreas;
+      if (!catId && item.parentLabel) {
+        catId = newCategoryIdByRaw.get(item.parentLabel);
+      }
+      if (!catId && createdCategoryIds.length > 0) {
+        catId = createdCategoryIds[0];
+      }
+      if (!catId) {
+        throw new AdminApiError(`Missing parent category for new area "${cleanName}".`, 400);
+      }
+      const parentCat =
+        maps.snapshot.categories.find((c) => c.id === catId) ??
+        ({ kind: "JOB_TRACK" } as const);
+      const classification =
+        parentCat.kind === "TOPIC_TRACK" ? "GENERAL" : "ROLE_BASED";
+      const { slug, id: areaId } = await resolveUniqueSlugAndId(
+        tx,
+        "areaOfInterest",
+        cleanName,
+        "area"
+      );
+      await tx.areaOfInterest.create({
+        data: {
+          id: areaId,
+          name: cleanName,
+          slug,
+          categoryId: catId,
+          assessmentClassification: classification,
+          displayOrder: nextAreaOrder++,
+          publish_status: "DRAFT",
+          active: true,
+          created_by: admin.userId,
+          updated_by: admin.userId,
+          updated_at: committedAt,
+        },
+      });
+      newAreaIdByRaw.set(item.rawName, areaId);
+      createdAreaIds.push(areaId);
+      createdEntitiesSummary.push({ entityType: "AREA", id: areaId, name: cleanName });
+      await writeAudit(tx, {
+        adminUserId: admin.userId,
+        action: "CREATE",
+        entityType: "AREA",
+        entityId: areaId,
+        after: {
+          name: cleanName,
+          categoryId: catId,
+          classification,
+          publishStatus: "DRAFT",
+          source: "import",
+          importJobId: job.id,
+        },
+      });
+    }
+
+    // 1c. Create NEW job titles (DRAFT)
+    for (const item of plan.items) {
+      if (item.entityKind !== "JOB_TITLE" || item.selectedAction !== "CREATE") continue;
+      const cleanName = normalizeCatalogName(item.rawName);
+      let areaId = item.parentId;
+      if (!areaId) {
+        const obs = evaluated.observedTags.jobTitles.find((j) => j.rawName === item.rawName);
+        const coAreaRaw = obs?.coAreas[0];
+        if (coAreaRaw) {
+          areaId = newAreaIdByRaw.get(coAreaRaw) ?? plan.items.find((p) => p.entityKind === "AREA" && p.rawName === coAreaRaw)?.targetId;
+        }
+      }
+      if (!areaId) {
+        throw new AdminApiError(`Missing parent role-based area for new job title "${cleanName}".`, 400);
+      }
+      const flow = item.assessmentFlow ?? "BASIC_SKILLS_MCQ";
+      const { slug, id: jtId } = await resolveUniqueSlugAndId(
+        tx,
+        "jobTitle",
+        cleanName,
+        "job"
+      );
+      await tx.jobTitle.create({
+        data: {
+          id: jtId,
+          name: cleanName,
+          slug,
+          areaOfInterestId: areaId,
+          assessmentFlow: flow,
+          supportsCodingMode: flow === "CODING",
+          publish_status: "DRAFT",
+          active: true,
+          created_by: admin.userId,
+          updated_by: admin.userId,
+          updated_at: committedAt,
+        },
+      });
+      newJobTitleIdByRaw.set(item.rawName, jtId);
+      createdJobTitleIds.push(jtId);
+      createdEntitiesSummary.push({ entityType: "JOB_TITLE", id: jtId, name: cleanName });
+      await writeAudit(tx, {
+        adminUserId: admin.userId,
+        action: "CREATE",
+        entityType: "JOB_TITLE",
+        entityId: jtId,
+        after: {
+          name: cleanName,
+          areaId,
+          assessmentFlow: flow,
+          publishStatus: "DRAFT",
+          source: "import",
+          importJobId: job.id,
+        },
+      });
+    }
+
+    // 1d. Create missing skills as DRAFT
+    for (const item of plan.items) {
+      if (item.entityKind !== "SKILL" || item.selectedAction !== "CREATE") continue;
+      const cleanName = normalizeSkillDisplayName(item.rawName);
+      const normName = normalizeSkillName(cleanName);
+      const groupName = item.skillGroup ? normalizeSkillGroup(item.skillGroup) : null;
       const { slug, id: skillId } = await resolveUniqueSlugAndId(
         tx,
         "skill",
-        sk.name,
+        cleanName,
         "skill"
       );
       await tx.skill.create({
         data: {
           id: skillId,
-          name: sk.name,
-          normalizedName: sk.normalizedName,
+          name: cleanName,
+          normalizedName: normName,
+          groupName,
           slug,
           publish_status: "DRAFT",
           active: true,
@@ -2134,9 +2818,80 @@ export async function commitImport(
           updated_at: committedAt,
         },
       });
-      newSkillIdByNorm.set(sk.normalizedName, skillId);
+      newSkillIdByNorm.set(normName, skillId);
+      newSkillIdByRaw.set(item.rawName, skillId);
       createdSkillIds.push(skillId);
+      createdEntitiesSummary.push({ entityType: "SKILL", id: skillId, name: cleanName });
+      await writeAudit(tx, {
+        adminUserId: admin.userId,
+        action: "CREATE",
+        entityType: "SKILL",
+        entityId: skillId,
+        after: {
+          name: cleanName,
+          normalizedName: normName,
+          groupName,
+          publishStatus: "DRAFT",
+          source: "import",
+          importJobId: job.id,
+        },
+      });
     }
+
+    // 1e. Link skills to job titles if enabled
+    if (plan.linkSkillsToJobTitles) {
+      const targetJobTitles: Array<{ id: string; isNew: boolean; rawName?: string }> = [];
+      for (const item of plan.items) {
+        if (item.entityKind !== "JOB_TITLE" || item.selectedAction === "IGNORE") continue;
+        if (item.selectedAction === "CREATE") {
+          const id = newJobTitleIdByRaw.get(item.rawName);
+          if (id) targetJobTitles.push({ id, isNew: true, rawName: item.rawName });
+        } else if (item.targetId) {
+          targetJobTitles.push({ id: item.targetId, isNew: false, rawName: item.rawName });
+        }
+      }
+      const allResolvedSkillIds: string[] = [];
+      for (const item of plan.items) {
+        if (item.entityKind !== "SKILL" || item.selectedAction === "IGNORE") continue;
+        const sid =
+          item.selectedAction === "CREATE"
+            ? newSkillIdByRaw.get(item.rawName)
+            : item.targetId;
+        if (sid && !allResolvedSkillIds.includes(sid)) {
+          allResolvedSkillIds.push(sid);
+        }
+      }
+      if (targetJobTitles.length > 0 && allResolvedSkillIds.length > 0) {
+        const jtsLinks: Prisma.JobTitleSkillCreateManyInput[] = [];
+        for (const jt of targetJobTitles) {
+          allResolvedSkillIds.forEach((sid, idx) => {
+            jtsLinks.push({
+              id: `jts-${randomUUID().slice(0, 12)}`,
+              jobTitleId: jt.id,
+              skillId: sid,
+              weight: new Prisma.Decimal("1.0"),
+              isCore: jt.isNew && idx === 0,
+            });
+          });
+        }
+        const res = await tx.jobTitleSkill.createMany({
+          data: jtsLinks,
+          skipDuplicates: true,
+        });
+        linksCreatedCount = res.count;
+      }
+    }
+
+    const resolveAreaPlaceholder = (idOrPlaceholder: string): string | null => {
+      if (!idOrPlaceholder.startsWith("__NEW_AREA__:")) return idOrPlaceholder;
+      const raw = idOrPlaceholder.slice("__NEW_AREA__:".length);
+      return newAreaIdByRaw.get(raw) ?? null;
+    };
+    const resolveJtPlaceholder = (idOrPlaceholder: string): string | null => {
+      if (!idOrPlaceholder.startsWith("__NEW_JT__:")) return idOrPlaceholder;
+      const raw = idOrPlaceholder.slice("__NEW_JT__:".length);
+      return newJobTitleIdByRaw.get(raw) ?? null;
+    };
 
     // 2. Write MCQs if any
     if (evaluated.preparedMcqs.length > 0) {
@@ -2194,11 +2949,13 @@ export async function commitImport(
             skillId: sid,
           });
         }
-        for (const aid of item.areaIds) {
-          qaRows.push({ question_id: qId, area_of_interest_id: aid });
+        for (const rawAid of item.areaIds) {
+          const aid = resolveAreaPlaceholder(rawAid);
+          if (aid) qaRows.push({ question_id: qId, area_of_interest_id: aid });
         }
-        for (const jid of item.jobTitleIds) {
-          qjtRows.push({ question_id: qId, job_title_id: jid });
+        for (const rawJid of item.jobTitleIds) {
+          const jid = resolveJtPlaceholder(rawJid);
+          if (jid) qjtRows.push({ question_id: qId, job_title_id: jid });
         }
       }
 
@@ -2285,8 +3042,9 @@ export async function commitImport(
             skillId: sid,
           });
         }
-        for (const jid of item.jobTitleIds) {
-          cjtRows.push({ coding_question_id: cqId, job_title_id: jid });
+        for (const rawJid of item.jobTitleIds) {
+          const jid = resolveJtPlaceholder(rawJid);
+          if (jid) cjtRows.push({ coding_question_id: cqId, job_title_id: jid });
         }
       }
 
@@ -2321,10 +3079,12 @@ export async function commitImport(
 
       for (const item of evaluated.preparedJds) {
         const jdId = `jd-${randomUUID().slice(0, 12)}`;
+        const resolvedJtId = resolveJtPlaceholder(item.jobTitleId);
+        if (!resolvedJtId) continue;
         createdIds.push(jdId);
         jdRows.push({
           id: jdId,
-          jobTitleId: item.jobTitleId,
+          jobTitleId: resolvedJtId,
           title: item.title,
           content: item.content,
           source: "LIBRARY",
@@ -2381,6 +3141,19 @@ export async function commitImport(
         : {}),
     };
 
+    const createdEntities = {
+      categoryIds: createdCategoryIds.slice(0, 200),
+      areaIds: createdAreaIds.slice(0, 200),
+      jobTitleIds: createdJobTitleIds.slice(0, 200),
+      skillIds: createdSkillIds.slice(0, 200),
+    };
+    const usedEntities = {
+      categoryIds: Array.from(usedCategoryIds).slice(0, 200),
+      areaIds: Array.from(usedAreaIds).slice(0, 200),
+      jobTitleIds: Array.from(usedJobTitleIds).slice(0, 200),
+      skillIds: Array.from(usedSkillIds).slice(0, 200),
+    };
+
     await tx.admin_import_jobs.update({
       where: { id: job.id },
       data: {
@@ -2390,6 +3163,9 @@ export async function commitImport(
           rows: evaluated.summary.rows,
           skillsToCreate: evaluated.summary.skillsToCreate,
           createdSkillIds,
+          createdEntities,
+          usedEntities,
+          smartPlan: evaluated.smartPlan,
           skippedDuplicates: evaluated.summary.skippedDuplicates,
           nearDuplicateCapped: evaluated.summary.nearDuplicateCapped,
           unknownColumns: evaluated.summary.unknownColumns,
@@ -2433,12 +3209,15 @@ export async function commitImport(
     }
   } catch (err) {
     try {
+      const { rowOverrides: _stripped, ...restSummary } =
+        (previousSummary as Record<string, unknown>) ?? {};
+      void _stripped;
       await db.admin_import_jobs.update({
         where: { id: job.id },
         data: {
           status: "FAILED",
           summary: {
-            ...(previousSummary as object),
+            ...restSummary,
             errorMessage:
               err instanceof AdminApiError
                 ? err.message
@@ -2472,6 +3251,12 @@ export async function commitImport(
     skippedCount: evaluated.summary.skippedDuplicates,
     changedSincePreviewCount,
     skillsCreatedCount: createdSkillIds.length,
+    categoriesCreatedCount: createdCategoryIds.length,
+    areasCreatedCount: createdAreaIds.length,
+    jobTitlesCreatedCount: createdJobTitleIds.length,
+    linksCreatedCount,
+    createdEntitiesSummary,
+    statusLivePreselectsPublish: evaluated.smartPlan.statusLivePreselectsPublish,
     aiMatchedRowsCount,
     aiWarningCount,
     shuffledOptions: shouldShuffle,
@@ -2483,7 +3268,8 @@ export async function commitImport(
 export async function undoImport(
   admin: AdminUser,
   jobId: string,
-  db: AnyDb = prisma
+  db: AnyDb = prisma,
+  opts?: { takeOfflineFirst?: boolean }
 ): Promise<ImportUndoResultDTO> {
   assertCanImport(admin);
 
@@ -2507,15 +3293,89 @@ export async function undoImport(
   }
 
   const kind = job.kind as ImportKind;
-  const summary = (job.summary ?? {}) as { createdSkillIds?: string[] };
-  const candidateSkillIds = summary.createdSkillIds ?? [];
+  const summary = (job.summary ?? {}) as {
+    liveCount?: number;
+    createdSkillIds?: string[];
+    createdEntities?: {
+      categoryIds?: string[];
+      areaIds?: string[];
+      jobTitleIds?: string[];
+      skillIds?: string[];
+    };
+    rowOverrides?: unknown;
+  };
+  const shouldTakeOfflineFirst =
+    opts?.takeOfflineFirst ?? Boolean(summary.liveCount && summary.liveCount > 0);
+  const candidateSkillIds = Array.from(
+    new Set([
+      ...(summary.createdSkillIds ?? []),
+      ...(summary.createdEntities?.skillIds ?? []),
+    ])
+  );
+  const candidateJobTitleIds = summary.createdEntities?.jobTitleIds ?? [];
+  const candidateAreaIds = summary.createdEntities?.areaIds ?? [];
+  const candidateCategoryIds = summary.createdEntities?.categoryIds ?? [];
 
   const keptRows: Array<{ id: string; reason: string }> = [];
   const keptSkills: Array<{ id: string; name: string; reason: string }> = [];
+  const keptEntities: Array<{
+    entityType: string;
+    id: string;
+    name: string;
+    reason: string;
+  }> = [];
   let deletedRowsCount = 0;
   let deletedSkillsCount = 0;
+  let deletedJobTitlesCount = 0;
+  let deletedAreasCount = 0;
+  let deletedCategoriesCount = 0;
 
   const runUndoTx = async (tx: TxClient) => {
+    const nowUndo = new Date();
+    // Amendment 5: take LIVE items created by a one-click LIVE import offline first
+    if (shouldTakeOfflineFirst) {
+      if (kind === "MCQ" || kind === "QUESTIONS") {
+        await tx.question.updateMany({
+          where: { import_job_id: jobId, publish_status: "LIVE", active: true },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+        await tx.codingQuestion.updateMany({
+          where: { import_job_id: jobId, publish_status: "LIVE", active: true },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+      if (kind === "JOB_DESCRIPTION") {
+        await tx.jobDescription.updateMany({
+          where: { import_job_id: jobId, publish_status: "LIVE", active: true },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+      if (candidateJobTitleIds.length > 0) {
+        await tx.jobTitle.updateMany({
+          where: { id: { in: candidateJobTitleIds }, publish_status: "LIVE", active: true, created_by: job.admin_user_id },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+      if (candidateSkillIds.length > 0) {
+        await tx.skill.updateMany({
+          where: { id: { in: candidateSkillIds }, publish_status: "LIVE", active: true, created_by: job.admin_user_id },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+      if (candidateAreaIds.length > 0) {
+        await tx.areaOfInterest.updateMany({
+          where: { id: { in: candidateAreaIds }, publish_status: "LIVE", active: true, created_by: job.admin_user_id },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+      if (candidateCategoryIds.length > 0) {
+        await tx.category.updateMany({
+          where: { id: { in: candidateCategoryIds }, publish_status: "LIVE", active: true, created_by: job.admin_user_id },
+          data: { publish_status: "DRAFT", updated_at: nowUndo },
+        });
+      }
+    }
+
     if (kind === "MCQ" || kind === "QUESTIONS") {
       const qs = await tx.question.findMany({
         where: { import_job_id: jobId },
@@ -2637,6 +3497,57 @@ export async function undoImport(
       }
     }
 
+    // Reverse order for created catalog entities: JobTitles -> Skills -> Areas -> Categories
+    if (candidateJobTitleIds.length > 0) {
+      const jts = await tx.jobTitle.findMany({
+        where: { id: { in: candidateJobTitleIds } },
+        select: {
+          id: true,
+          name: true,
+          publish_status: true,
+          active: true,
+          created_by: true,
+          updated_by: true,
+          _count: {
+            select: {
+              assessments: true,
+              jobDescriptions: true,
+              question_job_titles: true,
+              coding_question_job_titles: true,
+            },
+          },
+        },
+      });
+      const jtsToDelete: string[] = [];
+      for (const jt of jts) {
+        const refs =
+          jt._count.assessments +
+          jt._count.jobDescriptions +
+          jt._count.question_job_titles +
+          jt._count.coding_question_job_titles;
+        if (jt.publish_status !== "DRAFT" || !jt.active) {
+          keptEntities.push({ entityType: "JOB_TITLE", id: jt.id, name: jt.name, reason: "Published or archived" });
+        } else if (jt.created_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "JOB_TITLE", id: jt.id, name: jt.name, reason: "Different creator" });
+        } else if (jt.updated_by !== null && jt.updated_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "JOB_TITLE", id: jt.id, name: jt.name, reason: "Edited by another admin" });
+        } else if (refs > 0) {
+          keptEntities.push({ entityType: "JOB_TITLE", id: jt.id, name: jt.name, reason: "Still referenced" });
+        } else {
+          jtsToDelete.push(jt.id);
+        }
+      }
+      if (jtsToDelete.length > 0) {
+        await tx.jobTitleSkill.deleteMany({
+          where: { jobTitleId: { in: jtsToDelete } },
+        });
+        const res = await tx.jobTitle.deleteMany({
+          where: { id: { in: jtsToDelete } },
+        });
+        deletedJobTitlesCount = res.count;
+      }
+    }
+
     if (candidateSkillIds.length > 0) {
       const skills = await tx.skill.findMany({
         where: { id: { in: candidateSkillIds } },
@@ -2691,9 +3602,104 @@ export async function undoImport(
       }
     }
 
+    if (candidateAreaIds.length > 0) {
+      const areas = await tx.areaOfInterest.findMany({
+        where: { id: { in: candidateAreaIds } },
+        select: {
+          id: true,
+          name: true,
+          publish_status: true,
+          active: true,
+          created_by: true,
+          updated_by: true,
+          _count: {
+            select: {
+              jobTitles: true,
+              skills: true,
+              question_areas: true,
+              questions: true,
+              assessments: true,
+            },
+          },
+        },
+      });
+      const areasToDelete: string[] = [];
+      for (const a of areas) {
+        const refs =
+          a._count.jobTitles +
+          a._count.skills +
+          a._count.question_areas +
+          a._count.questions +
+          a._count.assessments;
+        if (a.publish_status !== "DRAFT" || !a.active) {
+          keptEntities.push({ entityType: "AREA", id: a.id, name: a.name, reason: "Published or archived" });
+        } else if (a.created_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "AREA", id: a.id, name: a.name, reason: "Different creator" });
+        } else if (a.updated_by !== null && a.updated_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "AREA", id: a.id, name: a.name, reason: "Edited by another admin" });
+        } else if (refs > 0) {
+          keptEntities.push({ entityType: "AREA", id: a.id, name: a.name, reason: "Still referenced" });
+        } else {
+          areasToDelete.push(a.id);
+        }
+      }
+      if (areasToDelete.length > 0) {
+        const res = await tx.areaOfInterest.deleteMany({
+          where: { id: { in: areasToDelete } },
+        });
+        deletedAreasCount = res.count;
+      }
+    }
+
+    if (candidateCategoryIds.length > 0) {
+      const cats = await tx.category.findMany({
+        where: { id: { in: candidateCategoryIds } },
+        select: {
+          id: true,
+          name: true,
+          publish_status: true,
+          active: true,
+          created_by: true,
+          updated_by: true,
+          _count: {
+            select: {
+              areasOfInterest: true,
+            },
+          },
+        },
+      });
+      const catsToDelete: string[] = [];
+      for (const c of cats) {
+        if (c.publish_status !== "DRAFT" || !c.active) {
+          keptEntities.push({ entityType: "CATEGORY", id: c.id, name: c.name, reason: "Published or archived" });
+        } else if (c.created_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "CATEGORY", id: c.id, name: c.name, reason: "Different creator" });
+        } else if (c.updated_by !== null && c.updated_by !== job.admin_user_id) {
+          keptEntities.push({ entityType: "CATEGORY", id: c.id, name: c.name, reason: "Edited by another admin" });
+        } else if (c._count.areasOfInterest > 0) {
+          keptEntities.push({ entityType: "CATEGORY", id: c.id, name: c.name, reason: "Still referenced" });
+        } else {
+          catsToDelete.push(c.id);
+        }
+      }
+      if (catsToDelete.length > 0) {
+        const res = await tx.category.deleteMany({
+          where: { id: { in: catsToDelete } },
+        });
+        deletedCategoriesCount = res.count;
+      }
+    }
+
+    const { rowOverrides: _stripped, ...restSummary } =
+      (job.summary ?? {}) as Record<string, unknown>;
+    void _stripped;
+
     await tx.admin_import_jobs.update({
       where: { id: jobId },
-      data: { status: "UNDONE" },
+      data: {
+        status: "UNDONE",
+        summary: restSummary as unknown as Prisma.InputJsonValue,
+      },
     });
 
     await writeAudit(tx, {
@@ -2706,6 +3712,9 @@ export async function undoImport(
         status: "UNDONE",
         deletedRowsCount,
         deletedSkillsCount,
+        deletedJobTitlesCount,
+        deletedAreasCount,
+        deletedCategoriesCount,
         keptRowsCount: keptRows.length,
       },
     });
@@ -2727,8 +3736,12 @@ export async function undoImport(
     jobId,
     deletedRowsCount,
     deletedSkillsCount,
+    deletedCategoriesCount,
+    deletedAreasCount,
+    deletedJobTitlesCount,
     keptRows,
     keptSkills,
+    keptEntities,
   };
 }
 
@@ -2900,4 +3913,815 @@ export async function deleteImportJob(
   }
 
   return { deleted: true, id: jobId };
+}
+
+export const MAX_ROW_OVERRIDES_PER_IMPORT = 50;
+
+export async function saveImportRowOverride(
+  admin: AdminUser,
+  params: {
+    jobId: string;
+    rowNumber: number;
+    fileHash: string;
+    override: Omit<ImportRowOverrideDTO, "rowNumber">;
+  },
+  db: AnyDb = prisma
+): Promise<{
+  row: ImportRowResultDTO;
+  validRows: number;
+  warningRows: number;
+  errorRows: number;
+  overrideCount: number;
+}> {
+  assertCanImport(admin);
+
+  const job = await db.admin_import_jobs.findUnique({ where: { id: params.jobId } });
+  if (!job) {
+    throw new AdminApiError("Import job not found.", 404);
+  }
+  if (job.admin_user_id !== admin.userId && !can(admin.role, "edit_any")) {
+    throw new AdminApiError("You do not have permission to edit rows on this import.", 403);
+  }
+  if (job.status !== "VALIDATED") {
+    throw new AdminApiError(
+      `Row edits are only allowed on VALIDATED imports (current status: ${job.status}).`,
+      400
+    );
+  }
+  if (job.file_hash !== params.fileHash) {
+    throw new AdminApiError("File hash mismatch. Please re-validate the file.", 400);
+  }
+
+  // Validate using the exact manual MCQ Zod schema
+  const zodRes = CreateMcqQuestionSchema.safeParse({
+    kind: "MCQ",
+    questionText: params.override.questionText,
+    difficulty: params.override.difficulty,
+    explanation: null,
+    options: [
+      { optionKey: "A", text: params.override.optionA, isCorrect: params.override.correctOption === "A" },
+      { optionKey: "B", text: params.override.optionB, isCorrect: params.override.correctOption === "B" },
+      { optionKey: "C", text: params.override.optionC, isCorrect: params.override.correctOption === "C" },
+      { optionKey: "D", text: params.override.optionD, isCorrect: params.override.correctOption === "D" },
+    ],
+    skillIds: ["__override__"],
+    areaIds: [],
+    jobTitleIds: [],
+    origin: "MANUAL",
+  });
+
+  if (!zodRes.success) {
+    throw new AdminApiError(
+      zodRes.error.errors[0]?.message || "Invalid question fields.",
+      400
+    );
+  }
+
+  const summary = (job.summary ?? {}) as {
+    rows?: ImportRowResultDTO[];
+    rowOverrides?: Record<string, ImportRowOverrideDTO>;
+    [key: string]: unknown;
+  };
+  const existingOverrides = { ...(summary.rowOverrides ?? {}) };
+  const rowKey = String(params.rowNumber);
+  if (
+    !(rowKey in existingOverrides) &&
+    Object.keys(existingOverrides).length >= MAX_ROW_OVERRIDES_PER_IMPORT
+  ) {
+    throw new AdminApiError(
+      `Maximum of ${MAX_ROW_OVERRIDES_PER_IMPORT} row overrides per import reached.`,
+      400
+    );
+  }
+
+  const rows = [...(summary.rows ?? [])];
+  const idx = rows.findIndex((r) => r.rowNumber === params.rowNumber);
+  if (idx === -1) {
+    throw new AdminApiError(`Row ${params.rowNumber} not found in import preview.`, 404);
+  }
+
+  const storedOverride: ImportRowOverrideDTO = {
+    rowNumber: params.rowNumber,
+    questionText: zodRes.data.questionText,
+    optionA: zodRes.data.options[0].text,
+    optionB: zodRes.data.options[1].text,
+    optionC: zodRes.data.options[2].text,
+    optionD: zodRes.data.options[3].text,
+    correctOption: params.override.correctOption,
+    difficulty: zodRes.data.difficulty,
+  };
+  existingOverrides[rowKey] = storedOverride;
+
+  const caseDupWarning = hasCaseOnlyOptionDuplicates(zodRes.data.options)
+    ? ["Two or more options differ only by letter case."]
+    : [];
+
+  const prevRow = rows[idx];
+  // Preserve tag/status warnings while replacing field-level errors
+  const tagErrors = prevRow.errors.filter(
+    (e) =>
+      e.startsWith("Unknown ") ||
+      e.startsWith("Skill ") ||
+      e.startsWith("Area ") ||
+      e.startsWith("Job title ") ||
+      e.startsWith("Similar ") ||
+      e.startsWith("Exceeds cap")
+  );
+  const nextWarnings = Array.from(
+    new Set([
+      ...prevRow.warnings.filter((w) => !w.includes("letter case")),
+      ...caseDupWarning,
+    ])
+  );
+  const nextStatus: ImportRowResultDTO["status"] =
+    tagErrors.length > 0
+      ? "ERROR"
+      : nextWarnings.length > 0
+      ? "WARNING"
+      : "VALID";
+
+  const updatedRow: ImportRowResultDTO = {
+    ...prevRow,
+    status: nextStatus,
+    preview: {
+      ...prevRow.preview,
+      question: storedOverride.questionText.slice(0, 90),
+      optionA: storedOverride.optionA,
+      optionB: storedOverride.optionB,
+      optionC: storedOverride.optionC,
+      optionD: storedOverride.optionD,
+      correctOption: storedOverride.correctOption,
+      difficulty: storedOverride.difficulty,
+    },
+    errors: tagErrors,
+    warnings: nextWarnings,
+  };
+  rows[idx] = updatedRow;
+
+  let validRows = 0;
+  let warningRows = 0;
+  let errorRows = 0;
+  for (const r of rows) {
+    if (r.status === "ERROR") errorRows++;
+    else if (r.status === "WARNING") {
+      validRows++;
+      warningRows++;
+    } else if (r.status === "VALID") {
+      validRows++;
+    }
+  }
+
+  await db.admin_import_jobs.update({
+    where: { id: params.jobId },
+    data: {
+      valid_rows: validRows,
+      error_rows: errorRows,
+      summary: {
+        ...summary,
+        rows,
+        rowOverrides: existingOverrides,
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return {
+    row: updatedRow,
+    validRows,
+    warningRows,
+    errorRows,
+    overrideCount: Object.keys(existingOverrides).length,
+  };
+}
+
+export async function updateImportPlan(
+  admin: AdminUser,
+  params: {
+    jobId: string;
+    options: ImportOptions;
+  },
+  db: AnyDb = prisma
+): Promise<{ smartPlan: SmartImportPlanDTO; options: ImportOptions }> {
+  assertCanImport(admin);
+  const job = await db.admin_import_jobs.findUnique({ where: { id: params.jobId } });
+  if (!job) {
+    throw new AdminApiError("Import job not found.", 404);
+  }
+  if (job.admin_user_id !== admin.userId && !can(admin.role, "edit_any")) {
+    throw new AdminApiError("You do not have permission to update this import plan.", 403);
+  }
+  if (job.status !== "VALIDATED") {
+    throw new AdminApiError("Only VALIDATED imports can update their plan.", 400);
+  }
+
+  const kind = job.kind as ImportKind;
+  const maps = await loadCatalogMaps(kind, db);
+  const planErr = validatePlanDecisionsAgainstSnapshot(params.options, maps.snapshot);
+  if (planErr) {
+    throw new AdminApiError(planErr, 400);
+  }
+
+  const summary = (job.summary ?? {}) as {
+    observedTags?: DryRunEvaluation["observedTags"];
+    [key: string]: unknown;
+  };
+
+  const toMap = (arr: DryRunEvaluation["observedTags"]["skills"] = []) => {
+    const m = new Map<string, ObservedTagUsage>();
+    for (const o of arr) {
+      m.set(o.rawName, {
+        rawName: o.rawName,
+        rowCount: o.rowCount,
+        coJobTitles: new Set(o.coJobTitles),
+        coAreas: new Set(o.coAreas),
+        coCategories: new Set(o.coCategories),
+        coSkills: new Set(o.coSkills),
+        coAssessmentTypes: new Set(o.coAssessmentTypes),
+        coSkillGroups: new Set(o.coSkillGroups),
+      });
+    }
+    return m;
+  };
+
+  const smartPlan = buildSmartImportPlan({
+    snapshot: maps.snapshot,
+    observed: {
+      skills: toMap(summary.observedTags?.skills),
+      areas: toMap(summary.observedTags?.areas),
+      jobTitles: toMap(summary.observedTags?.jobTitles),
+      categories: toMap(summary.observedTags?.categories),
+      hasStatusLive: Boolean(summary.observedTags?.hasStatusLive),
+    },
+    options: params.options,
+    adminRole: admin.role,
+    adminUserId: admin.userId,
+  });
+
+  if (
+    params.options.linkSkillsToJobTitles &&
+    !smartPlan.canLinkSkillsToSelectedJobTitles
+  ) {
+    throw new AdminApiError(
+      "Add-only admins cannot link skills to existing Live job titles or another admin's draft.",
+      403
+    );
+  }
+
+  await db.admin_import_jobs.update({
+    where: { id: params.jobId },
+    data: {
+      options: params.options as unknown as Prisma.InputJsonValue,
+      summary: {
+        ...summary,
+        smartPlan,
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return { smartPlan, options: params.options };
+}
+
+async function collectImportPublishPlan(
+  jobId: string,
+  db: AnyDb
+): Promise<{
+  job: { id: string; kind: string; status: string; admin_user_id: string };
+  entitiesToPublish: ImportPublishEntityDTO[];
+  alreadyLiveCount: number;
+  newlyPublishedJobTitles: ImportPublishPreviewDTO["newlyPublishedJobTitles"];
+  requiresForceConfirm: boolean;
+  blockedReason?: string;
+  filterUrl: string;
+}> {
+  const job = await db.admin_import_jobs.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new AdminApiError("Import job not found.", 404);
+  }
+  if (job.status !== "COMMITTED") {
+    throw new AdminApiError(
+      `Only committed imports can be published (current status: ${job.status}).`,
+      400
+    );
+  }
+
+  const summary = (job.summary ?? {}) as {
+    createdEntities?: {
+      categoryIds?: string[];
+      areaIds?: string[];
+      jobTitleIds?: string[];
+      skillIds?: string[];
+    };
+    usedEntities?: {
+      categoryIds?: string[];
+      areaIds?: string[];
+      jobTitleIds?: string[];
+      skillIds?: string[];
+    };
+    createdSkillIds?: string[];
+  };
+
+  const catIds = Array.from(
+    new Set([
+      ...(summary.createdEntities?.categoryIds ?? []),
+      ...(summary.usedEntities?.categoryIds ?? []),
+    ])
+  );
+  const areaIds = Array.from(
+    new Set([
+      ...(summary.createdEntities?.areaIds ?? []),
+      ...(summary.usedEntities?.areaIds ?? []),
+    ])
+  );
+  const jtIds = Array.from(
+    new Set([
+      ...(summary.createdEntities?.jobTitleIds ?? []),
+      ...(summary.usedEntities?.jobTitleIds ?? []),
+    ])
+  );
+  const skillIds = Array.from(
+    new Set([
+      ...(summary.createdEntities?.skillIds ?? []),
+      ...(summary.usedEntities?.skillIds ?? []),
+      ...(summary.createdSkillIds ?? []),
+    ])
+  );
+
+  const [cats, areas, jts, skills, mcqs, codings, jds] = await Promise.all([
+    catIds.length
+      ? db.category.findMany({
+          where: { id: { in: catIds } },
+          select: { id: true, name: true, publish_status: true, active: true },
+        })
+      : [],
+    areaIds.length
+      ? db.areaOfInterest.findMany({
+          where: { id: { in: areaIds } },
+          select: {
+            id: true,
+            name: true,
+            categoryId: true,
+            publish_status: true,
+            active: true,
+            category: { select: { id: true, name: true, publish_status: true, active: true } },
+          },
+        })
+      : [],
+    jtIds.length
+      ? db.jobTitle.findMany({
+          where: { id: { in: jtIds } },
+          select: {
+            id: true,
+            name: true,
+            areaOfInterestId: true,
+            assessmentFlow: true,
+            publish_status: true,
+            active: true,
+            areaOfInterest: {
+              select: {
+                id: true,
+                name: true,
+                publish_status: true,
+                active: true,
+                category: { select: { id: true, name: true, publish_status: true, active: true } },
+              },
+            },
+          },
+        })
+      : [],
+    skillIds.length
+      ? db.skill.findMany({
+          where: { id: { in: skillIds } },
+          select: { id: true, name: true, publish_status: true, active: true },
+        })
+      : [],
+    db.question.findMany({
+      where: { import_job_id: jobId },
+      select: { id: true, questionText: true, publish_status: true, active: true, difficulty: true },
+    }),
+    db.codingQuestion.findMany({
+      where: { import_job_id: jobId },
+      select: { id: true, title: true, publish_status: true, active: true, difficulty: true, language: true },
+    }),
+    db.jobDescription.findMany({
+      where: { import_job_id: jobId },
+      select: { id: true, title: true, publish_status: true, active: true },
+    }),
+  ]);
+
+  const catDraftSet = new Set(cats.filter((c) => c.publish_status === "DRAFT" && c.active).map((c) => c.id));
+  const areaDraftSet = new Set(areas.filter((a) => a.publish_status === "DRAFT" && a.active).map((a) => a.id));
+
+  let blockedReason: string | undefined;
+  const archived = [
+    ...cats.filter((c) => !c.active).map((c) => `Category "${c.name}"`),
+    ...areas.filter((a) => !a.active).map((a) => `Area "${a.name}"`),
+    ...jts.filter((j) => !j.active).map((j) => `Job title "${j.name}"`),
+    ...skills.filter((s) => !s.active).map((s) => `Skill "${s.name}"`),
+  ];
+  if (archived.length > 0) {
+    blockedReason = `Cannot publish because archived items are referenced: ${archived.join(", ")}.`;
+  }
+
+  if (!blockedReason) {
+    for (const a of areas) {
+      if (
+        a.publish_status === "DRAFT" &&
+        a.category.publish_status !== "LIVE" &&
+        !catDraftSet.has(a.categoryId)
+      ) {
+        blockedReason = `Area "${a.name}" cannot go Live while parent category "${a.category.name}" is Draft.`;
+        break;
+      }
+    }
+  }
+  if (!blockedReason) {
+    for (const j of jts) {
+      if (j.publish_status === "DRAFT") {
+        if (
+          j.areaOfInterest.publish_status !== "LIVE" &&
+          !areaDraftSet.has(j.areaOfInterestId)
+        ) {
+          blockedReason = `Job title "${j.name}" cannot go Live while parent area "${j.areaOfInterest.name}" is Draft.`;
+          break;
+        }
+        if (
+          j.areaOfInterest.category.publish_status !== "LIVE" &&
+          !catDraftSet.has(j.areaOfInterest.category.id)
+        ) {
+          blockedReason = `Job title "${j.name}" cannot go Live while parent category "${j.areaOfInterest.category.name}" is Draft.`;
+          break;
+        }
+      }
+    }
+  }
+
+  const entitiesToPublish: ImportPublishEntityDTO[] = [];
+  let alreadyLiveCount = 0;
+
+  for (const c of cats) {
+    if (!c.active) continue;
+    if (c.publish_status === "DRAFT") {
+      entitiesToPublish.push({ entityType: "CATEGORY", id: c.id, name: c.name, currentStatus: c.publish_status });
+    } else alreadyLiveCount++;
+  }
+  for (const a of areas) {
+    if (!a.active) continue;
+    if (a.publish_status === "DRAFT") {
+      entitiesToPublish.push({ entityType: "AREA", id: a.id, name: a.name, currentStatus: a.publish_status });
+    } else alreadyLiveCount++;
+  }
+  for (const j of jts) {
+    if (!j.active) continue;
+    if (j.publish_status === "DRAFT") {
+      entitiesToPublish.push({ entityType: "JOB_TITLE", id: j.id, name: j.name, currentStatus: j.publish_status });
+    } else alreadyLiveCount++;
+  }
+  for (const s of skills) {
+    if (!s.active) continue;
+    if (s.publish_status === "DRAFT") {
+      entitiesToPublish.push({ entityType: "SKILL", id: s.id, name: s.name, currentStatus: s.publish_status });
+    } else alreadyLiveCount++;
+  }
+  for (const q of mcqs) {
+    if (!q.active) continue;
+    if (q.publish_status === "DRAFT") {
+      entitiesToPublish.push({
+        entityType: "QUESTION",
+        id: q.id,
+        name: q.questionText.slice(0, 70),
+        currentStatus: q.publish_status,
+      });
+    } else alreadyLiveCount++;
+  }
+  for (const c of codings) {
+    if (!c.active) continue;
+    if (c.publish_status === "DRAFT") {
+      entitiesToPublish.push({
+        entityType: "CODING_QUESTION",
+        id: c.id,
+        name: c.title,
+        currentStatus: c.publish_status,
+      });
+    } else alreadyLiveCount++;
+  }
+  for (const jd of jds) {
+    if (!jd.active) continue;
+    if (jd.publish_status === "DRAFT") {
+      entitiesToPublish.push({
+        entityType: "JOB_DESCRIPTION",
+        id: jd.id,
+        name: jd.title,
+        currentStatus: jd.publish_status,
+      });
+    } else alreadyLiveCount++;
+  }
+
+  // Amendment 5: readiness gate applies ONLY to job titles moved from DRAFT to LIVE by this import
+  const draftJts = jts.filter((j) => j.active && j.publish_status === "DRAFT");
+  const newlyPublishedJobTitles: ImportPublishPreviewDTO["newlyPublishedJobTitles"] = [];
+
+  if (draftJts.length > 0) {
+    const liveSkillIds = new Set(skills.filter((s) => s.active).map((s) => s.id));
+    const draftJtIds = draftJts.map((j) => j.id);
+    const jtLinks = await db.jobTitleSkill.findMany({
+      where: { jobTitleId: { in: draftJtIds } },
+      select: {
+        jobTitleId: true,
+        skillId: true,
+        skill: { select: { publish_status: true, active: true } },
+      },
+    });
+    const skillsByJt = new Map<string, Set<string>>();
+    for (const l of jtLinks) {
+      if (l.skill.active && (l.skill.publish_status === "LIVE" || liveSkillIds.has(l.skillId))) {
+        const set = skillsByJt.get(l.jobTitleId) ?? new Set<string>();
+        set.add(l.skillId);
+        skillsByJt.set(l.jobTitleId, set);
+      }
+    }
+
+    const allRelevantSkillIds = Array.from(
+      new Set(Array.from(skillsByJt.values()).flatMap((s) => Array.from(s)))
+    );
+
+    const [eligibleMcqs, eligibleCodings] = await Promise.all([
+      allRelevantSkillIds.length > 0
+        ? db.question.findMany({
+            where: {
+              active: true,
+              OR: [{ publish_status: "LIVE" }, { import_job_id: jobId }],
+              questionSkills: { some: { skillId: { in: allRelevantSkillIds } } },
+            },
+            select: {
+              id: true,
+              difficulty: true,
+              questionSkills: { select: { skillId: true } },
+            },
+          })
+        : [],
+      allRelevantSkillIds.length > 0
+        ? db.codingQuestion.findMany({
+            where: {
+              active: true,
+              language: { in: ["python", "javascript"] },
+              OR: [{ publish_status: "LIVE" }, { import_job_id: jobId }],
+              codingQuestionSkills: { some: { skillId: { in: allRelevantSkillIds } } },
+            },
+            select: {
+              id: true,
+              difficulty: true,
+              codingQuestionSkills: { select: { skillId: true } },
+            },
+          })
+        : [],
+    ]);
+
+    for (const jt of draftJts) {
+      const jtSkillSet = skillsByJt.get(jt.id) ?? new Set<string>();
+      const mcqCounts = { easy: 0, medium: 0, hard: 0, total: 0 };
+      for (const q of eligibleMcqs) {
+        if (!q.questionSkills.some((qs) => jtSkillSet.has(qs.skillId))) continue;
+        if (q.difficulty === "EASY") mcqCounts.easy++;
+        else if (q.difficulty === "MEDIUM") mcqCounts.medium++;
+        else if (q.difficulty === "HARD") mcqCounts.hard++;
+        mcqCounts.total++;
+      }
+      const mcqState = computeMcqCoverageState(mcqCounts);
+      let finalState = mcqState.state;
+      const reasons = [...mcqState.reasons];
+
+      if (jt.assessmentFlow === "CODING") {
+        const codingCounts = { easy: 0, medium: 0, hard: 0, total: 0 };
+        for (const c of eligibleCodings) {
+          if (!c.codingQuestionSkills.some((cs) => jtSkillSet.has(cs.skillId))) continue;
+          if (c.difficulty === "EASY") codingCounts.easy++;
+          else if (c.difficulty === "MEDIUM") codingCounts.medium++;
+          else if (c.difficulty === "HARD") codingCounts.hard++;
+          codingCounts.total++;
+        }
+        const codingState = computeCodingCoverageState(codingCounts);
+        finalState = lowerCoverageState(mcqState.state, codingState.state);
+        reasons.push(...codingState.reasons);
+      }
+
+      newlyPublishedJobTitles.push({
+        id: jt.id,
+        name: jt.name,
+        readinessState: finalState,
+        reasons,
+      });
+    }
+  }
+
+  const requiresForceConfirm = newlyPublishedJobTitles.some(
+    (j) => j.readinessState === "NOT_READY"
+  );
+  const filterUrl =
+    job.kind === "JOB_DESCRIPTION"
+      ? `/admin/job-titles`
+      : `/admin/questions?importJobId=${encodeURIComponent(job.id)}`;
+
+  return {
+    job,
+    entitiesToPublish,
+    alreadyLiveCount,
+    newlyPublishedJobTitles,
+    requiresForceConfirm,
+    blockedReason,
+    filterUrl,
+  };
+}
+
+export async function previewImportPublish(
+  admin: AdminUser,
+  jobId: string,
+  db: AnyDb = prisma
+): Promise<ImportPublishPreviewDTO> {
+  if (!can(admin.role, "publish")) {
+    throw new AdminApiError("Only full admins can publish imports.", 403);
+  }
+  const plan = await collectImportPublishPlan(jobId, db);
+  return {
+    jobId: plan.job.id,
+    canPublish: !plan.blockedReason && plan.entitiesToPublish.length > 0,
+    blockedReason:
+      plan.blockedReason ??
+      (plan.entitiesToPublish.length === 0
+        ? "All items from this import are already Live or archived."
+        : undefined),
+    entitiesToPublish: plan.entitiesToPublish,
+    alreadyLiveCount: plan.alreadyLiveCount,
+    newlyPublishedJobTitles: plan.newlyPublishedJobTitles,
+    requiresForceConfirm: plan.requiresForceConfirm,
+    filterUrl: plan.filterUrl,
+  };
+}
+
+export async function publishImport(
+  admin: AdminUser,
+  params: { jobId: string; confirmForce?: boolean },
+  db: AnyDb = prisma
+): Promise<ImportPublishResultDTO> {
+  if (!can(admin.role, "publish")) {
+    throw new AdminApiError("Only full admins can publish imports.", 403);
+  }
+
+  const plan = await collectImportPublishPlan(params.jobId, db);
+  if (plan.blockedReason) {
+    throw new AdminApiError(plan.blockedReason, 400);
+  }
+  if (plan.entitiesToPublish.length === 0) {
+    throw new AdminApiError("No draft items remain to publish from this import.", 400);
+  }
+  if (plan.requiresForceConfirm && !params.confirmForce) {
+    throw new AdminApiError(
+      'One or more newly published job titles are Not ready. Type "PUBLISH ANYWAY" to confirm.',
+      400
+    );
+  }
+
+  const now = new Date();
+  let categoriesPublished = 0;
+  let areasPublished = 0;
+  let jobTitlesPublished = 0;
+  let skillsPublished = 0;
+  let questionsPublished = 0;
+  let jdsPublished = 0;
+
+  const runPublishTx = async (tx: TxClient) => {
+    const byType = (t: ImportPublishEntityDTO["entityType"]) =>
+      plan.entitiesToPublish.filter((e) => e.entityType === t).map((e) => e.id);
+
+    const catIds = byType("CATEGORY");
+    const areaIds = byType("AREA");
+    const jtIds = byType("JOB_TITLE");
+    const skillIds = byType("SKILL");
+    const qIds = byType("QUESTION");
+    const cqIds = byType("CODING_QUESTION");
+    const jdIds = byType("JOB_DESCRIPTION");
+
+    if (catIds.length > 0) {
+      const res = await tx.category.updateMany({
+        where: { id: { in: catIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      categoriesPublished = res.count;
+      for (const id of catIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "CATEGORY", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (areaIds.length > 0) {
+      const res = await tx.areaOfInterest.updateMany({
+        where: { id: { in: areaIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      areasPublished = res.count;
+      for (const id of areaIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "AREA", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (jtIds.length > 0) {
+      const res = await tx.jobTitle.updateMany({
+        where: { id: { in: jtIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      jobTitlesPublished = res.count;
+      for (const id of jtIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "JOB_TITLE", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (skillIds.length > 0) {
+      const res = await tx.skill.updateMany({
+        where: { id: { in: skillIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      skillsPublished = res.count;
+      for (const id of skillIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "SKILL", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (qIds.length > 0) {
+      const res = await tx.question.updateMany({
+        where: { id: { in: qIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      questionsPublished += res.count;
+      for (const id of qIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "QUESTION", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (cqIds.length > 0) {
+      const res = await tx.codingQuestion.updateMany({
+        where: { id: { in: cqIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      questionsPublished += res.count;
+      for (const id of cqIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "CODING_QUESTION", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+    if (jdIds.length > 0) {
+      const res = await tx.jobDescription.updateMany({
+        where: { id: { in: jdIds }, publish_status: "DRAFT", active: true },
+        data: { publish_status: "LIVE", published_at: now, published_by: admin.userId, updated_by: admin.userId, updated_at: now },
+      });
+      jdsPublished = res.count;
+      for (const id of jdIds) {
+        await writeAudit(tx, { adminUserId: admin.userId, action: "PUBLISH", entityType: "JOB_DESCRIPTION", entityId: id, after: { publishStatus: "LIVE", source: "import", importJobId: params.jobId } });
+      }
+    }
+
+    const totalPublished =
+      categoriesPublished +
+      areasPublished +
+      jobTitlesPublished +
+      skillsPublished +
+      questionsPublished +
+      jdsPublished;
+
+    await writeAudit(tx, {
+      adminUserId: admin.userId,
+      action: "PUBLISH",
+      entityType: "IMPORT_JOB",
+      entityId: params.jobId,
+      after: {
+        publishedCount: totalPublished,
+        categoriesPublished,
+        areasPublished,
+        jobTitlesPublished,
+        skillsPublished,
+        questionsPublished,
+        jdsPublished,
+      },
+    });
+  };
+
+  let committed = false;
+  if ("$transaction" in db && typeof db.$transaction === "function") {
+    await db.$transaction(runPublishTx, { timeout: 60_000, maxWait: 10_000 });
+    committed = true;
+  } else {
+    await runPublishTx(db as TxClient);
+  }
+
+  if (committed) {
+    revalidateCatalog();
+  }
+
+  return {
+    jobId: params.jobId,
+    publishedCount:
+      categoriesPublished +
+      areasPublished +
+      jobTitlesPublished +
+      skillsPublished +
+      questionsPublished +
+      jdsPublished,
+    categoriesPublished,
+    areasPublished,
+    jobTitlesPublished,
+    skillsPublished,
+    questionsPublished,
+    jdsPublished,
+    filterUrl: plan.filterUrl,
+  };
 }

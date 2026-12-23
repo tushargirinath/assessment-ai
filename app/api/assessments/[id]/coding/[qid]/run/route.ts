@@ -3,7 +3,8 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { aiClient } from "@/lib/ai-client";
-import { checkUserCodingExecutionRateLimit } from "@/lib/rate-limit";
+import { checkUserCodingExecutionRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 import { finalizeAssessment, isAssessmentExpired } from "@/lib/assessment-finalizer";
 
 const MAX_CODE_BYTES = 20 * 1024; // 20 KB limit (Amendment 3)
@@ -45,12 +46,10 @@ export async function POST(
     // Rate-limit check per user (Amendment 4)
     const rateCheck = await checkUserCodingExecutionRateLimit(user.id);
     if (!rateCheck.allowed) {
-      return NextResponse.json(
-        {
-          error:
-            "Execution rate limit exceeded. You may run at most 30 code executions per 10 minutes. Please wait before executing again.",
-        },
-        { status: 429 }
+      return rateLimitResponse(
+        rateCheck.resetTimeMs,
+        rateCheck.message ||
+          "Execution rate limit exceeded. You may run at most 30 code executions per 10 minutes. Please wait before executing again."
       );
     }
 
@@ -136,22 +135,20 @@ export async function POST(
       runnerError: execRes.runnerError || null,
     });
   } catch (err: any) {
-    console.error("Error executing code runner:", err);
-    let statusCode = err?.statusCode || 500;
-    let message = err?.message || "Code runner execution failed";
-
-    if (message.toLowerCase().includes("unavailable") || statusCode === 503) {
-      statusCode = 503;
-      message = "code runner unavailable";
-    } else if (
-      message.includes("Failed to communicate with AI Service") ||
-      message.includes("ECONNREFUSED") ||
-      message.includes("fetch failed")
-    ) {
-      statusCode = 503;
-      message = "AI code runner service is currently unreachable. Please ensure the AI service is running.";
+    const rawMsg = typeof err?.message === "string" ? err.message : "";
+    if (rawMsg.toLowerCase().includes("unavailable") || err?.statusCode === 503) {
+      return NextResponse.json({ error: "code runner unavailable" }, { status: 503 });
     }
-
-    return NextResponse.json({ error: message }, { status: statusCode });
+    if (
+      rawMsg.includes("Failed to communicate with AI Service") ||
+      rawMsg.includes("ECONNREFUSED") ||
+      rawMsg.includes("fetch failed")
+    ) {
+      return NextResponse.json(
+        { error: "AI code runner service is currently unreachable. Please ensure the AI service is running." },
+        { status: 503 }
+      );
+    }
+    return candidateServerError(err, "POST /api/assessments/[id]/coding/[qid]/run", "Code runner execution failed");
   }
 }

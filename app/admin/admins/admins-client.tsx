@@ -150,11 +150,11 @@ export function AdminsClient({
       />
 
       {/* Persistent notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-700" />
+      <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-surface px-4 py-3 text-sm text-slate-800">
+        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-blue-600" />
         <div>
           <p className="font-medium">Email confirmation must be enabled in production</p>
-          <p className="text-xs text-amber-800 mt-0.5">
+          <p className="text-xs text-slate-600 mt-0.5">
             Only users with a confirmed Supabase Auth email can be added as admins. Verify{" "}
             <a
               href="https://supabase.com/dashboard/project/_/auth/providers"
@@ -189,7 +189,7 @@ export function AdminsClient({
         </div>
       )}
       {toast && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">
           {toast}
         </div>
       )}
@@ -353,7 +353,7 @@ export function AdminsClient({
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                           item.isActive
-                            ? "bg-emerald-50 text-emerald-700"
+                            ? "bg-blue-50 text-blue-700"
                             : "bg-slate-100 text-slate-600"
                         }`}
                       >

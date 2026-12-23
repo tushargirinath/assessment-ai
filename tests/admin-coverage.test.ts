@@ -23,6 +23,11 @@ const mockExportRl = vi.fn(async () => ({ allowed: true, remaining: 9 }));
 vi.mock("@/lib/rate-limit", () => ({
   checkAdminWriteRateLimit: vi.fn(async () => ({ allowed: true, remaining: 119 })),
   checkAdminCoverageExportRateLimit: () => mockExportRl(),
+  getCandidateCodeRunsQuotaStatus: vi.fn(async () => ({
+    used24h: 12,
+    dailyLimit: 400,
+    remaining24h: 388,
+  })),
 }));
 
 const mockGetAdminAiBudgetStatus = vi.fn();

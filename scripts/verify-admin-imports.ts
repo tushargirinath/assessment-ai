@@ -190,6 +190,87 @@ async function main() {
           fail("undoImport", JSON.stringify(undoRes));
         }
 
+        // Smart Import full chain scenario (Category -> Area -> JobTitle -> Skill -> Questions) + idempotent re-run + reverse-order undo
+        const chainCsv =
+          "Kind,Question,OptionA,OptionB,OptionC,OptionD,Answer,Difficulty,SkillTags,JobTitleTags,AreaTags,Category\n" +
+          `MCQ,"Smart chain question 1 (${suffix})?",Opt1,Opt2,Opt3,Opt4,A,Easy,ChainSkill-${suffix},ChainRole-${suffix},ChainArea-${suffix},ChainCat-${suffix}\n` +
+          `MCQ,"Smart chain question 2 (${suffix})?",Opt1,Opt2,Opt3,Opt4,B,Medium,ChainSkill-${suffix},ChainRole-${suffix},ChainArea-${suffix},ChainCat-${suffix}\n`;
+        const chainBuf = Buffer.from(chainCsv, "utf8");
+        const chainVal = await validateImport(
+          fullAdmin,
+          {
+            kind: "QUESTIONS",
+            fileName: `chain-${suffix}.csv`,
+            buffer: chainBuf,
+            options: { skipDuplicates: true, createMissingSkills: true },
+            enforceRateLimit: false,
+          },
+          tx
+        );
+        if (chainVal.validRows === 2 && chainVal.smartPlan?.isAllAutomatic) {
+          pass("Smart Import chain validated cleanly");
+        } else {
+          fail("Smart Import chain validation", JSON.stringify(chainVal.smartPlan));
+        }
+
+        const chainCommit = await commitImport(
+          fullAdmin,
+          {
+            jobId: chainVal.jobId,
+            fileName: `chain-${suffix}.csv`,
+            buffer: chainBuf,
+            options: {
+              skipDuplicates: true,
+              createMissingSkills: true,
+              linkSkillsToJobTitles: true,
+            },
+            enforceRateLimit: false,
+          },
+          tx
+        );
+        if (
+          chainCommit.createdCount === 2 &&
+          chainCommit.categoriesCreatedCount === 1 &&
+          chainCommit.areasCreatedCount === 1 &&
+          chainCommit.jobTitlesCreatedCount === 1 &&
+          chainCommit.skillsCreatedCount === 1
+        ) {
+          pass("Smart Import chain created Category -> Area -> JobTitle -> Skill -> Questions as DRAFT");
+        } else {
+          fail("Smart Import chain commit", JSON.stringify(chainCommit));
+        }
+
+        // Idempotent re-run resolves to the newly created draft entities (0 new catalog entities)
+        const rerunVal = await validateImport(
+          fullAdmin,
+          {
+            kind: "QUESTIONS",
+            fileName: `chain-rerun-${suffix}.csv`,
+            buffer: chainBuf,
+            options: { skipDuplicates: true, createMissingSkills: true },
+            enforceRateLimit: false,
+          },
+          tx
+        );
+        if (rerunVal.smartPlan?.createNewCount === 0 && rerunVal.skippedDuplicates === 2) {
+          pass("Smart Import idempotent re-run reused created drafts without duplicates");
+        } else {
+          fail("Smart Import idempotent re-run", JSON.stringify(rerunVal.smartPlan));
+        }
+
+        const chainUndo = await undoImport(fullAdmin, chainVal.jobId, tx);
+        if (
+          chainUndo.deletedRowsCount === 2 &&
+          chainUndo.deletedSkillsCount === 1 &&
+          chainUndo.deletedJobTitlesCount === 1 &&
+          chainUndo.deletedAreasCount === 1 &&
+          chainUndo.deletedCategoriesCount === 1
+        ) {
+          pass("Smart Import reverse-order undo removed entire unreferenced draft chain");
+        } else {
+          fail("Smart Import reverse-order undo", JSON.stringify(chainUndo));
+        }
+
         throw new RollbackSentinel();
       },
       { timeout: 60_000, maxWait: 10_000 }
@@ -217,7 +298,7 @@ async function main() {
     name: "Bench",
     role: "ADMIN_FULL" as const,
   };
-  for (const n of [50, 200, 500]) {
+  for (const n of [50, 100, 200, 500]) {
     const header =
       "question_text,option_a,option_b,option_c,option_d,correct_option,difficulty,skills\n";
     const rows = Array.from(
@@ -266,7 +347,7 @@ async function main() {
           console.log(
             `BENCH ${n} rows -> validate: ${valMs}ms (${valQueries} queries), commit: ${comMs}ms (${comQueries} queries)`
           );
-          throw new RollbackSentinel();
+        throw new RollbackSentinel();
         },
         { timeout: 60_000, maxWait: 10_000 }
       );

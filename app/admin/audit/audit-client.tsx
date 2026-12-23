@@ -383,23 +383,23 @@ export function AuditClient({
                     <div
                       key={row.key}
                       className={`grid grid-cols-12 gap-2 p-3 ${
-                        row.status !== "same" ? "bg-amber-50/70" : ""
+                        row.status !== "same" ? "bg-blue-50/60" : ""
                       }`}
                     >
                       <div className="col-span-3 font-medium break-all">
                         {row.key}
                         {row.status !== "same" && (
-                          <span className="ml-1.5 inline-block rounded border border-amber-300 bg-amber-100 px-1 text-[10px] font-semibold uppercase text-amber-900">
+                          <span className="ml-1.5 inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
                             {row.status}
                           </span>
                         )}
                       </div>
                       <div className="col-span-4 break-all text-text-muted">
-                        <span className="block text-[10px] uppercase">Before</span>
+                        <span className="block text-[10px] font-medium">Before</span>
                         {row.beforeVal}
                       </div>
                       <div className="col-span-5 break-all text-text">
-                        <span className="block text-[10px] uppercase text-text-muted">
+                        <span className="block text-[10px] font-medium text-text-muted">
                           After
                         </span>
                         {row.afterVal}

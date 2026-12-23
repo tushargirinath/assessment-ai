@@ -447,7 +447,7 @@ export function SkillsClient({
                               size="sm"
                               variant="secondary"
                               onClick={() => openConfirm(item, "PUBLISH")}
-                              className="h-7 px-2.5 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                              className="h-7 px-2.5 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
                             >
                               <Globe className="h-3.5 w-3.5" />
                               Publish
@@ -624,7 +624,7 @@ export function SkillsClient({
             </p>
             {(pendingAction.impact.ineligibleMcqQuestionsCount > 0 ||
               pendingAction.impact.ineligibleCodingQuestionsCount > 0) && (
-              <p className="font-medium text-amber-800">
+              <p className="font-medium text-slate-800">
                 Questions becoming ineligible (this is their only Live skill):{" "}
                 {pendingAction.impact.ineligibleMcqQuestionsCount} MCQ ·{" "}
                 {pendingAction.impact.ineligibleCodingQuestionsCount} coding

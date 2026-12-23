@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canStart } from "@/lib/assessment-state";
+import { checkUserStartRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 
 export async function POST(
   _request: NextRequest,
@@ -11,6 +13,11 @@ export async function POST(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkUserStartRateLimit(user.id);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.resetTimeMs);
     }
 
     const { id } = await params;
@@ -66,11 +73,7 @@ export async function POST(
       status: "IN_PROGRESS",
       startedAt: now.toISOString(),
     });
-  } catch (err: any) {
-    console.error("Error starting assessment:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to start assessment" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "POST /api/assessments/[id]/start", "Failed to start assessment");
   }
 }

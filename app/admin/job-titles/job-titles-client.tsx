@@ -515,7 +515,7 @@ export function JobTitlesClient({
                               size="sm"
                               variant="secondary"
                               onClick={() => openConfirm(item, "PUBLISH")}
-                              className="h-7 px-2.5 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                              className="h-7 px-2.5 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
                             >
                               <Globe className="h-3.5 w-3.5" />
                               Publish
@@ -676,7 +676,7 @@ export function JobTitlesClient({
                 className={
                   issue.severity === "BLOCKER"
                     ? "font-medium text-red-700"
-                    : "text-amber-800"
+                    : "text-slate-700"
                 }
               >
                 [{issue.severity === "BLOCKER" ? "Blocker" : "Warning"}]{" "}

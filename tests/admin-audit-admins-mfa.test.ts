@@ -250,8 +250,8 @@ describe("Admin Prompt 10: Audit Log", () => {
     const files = fs.readdirSync(servicesDir).filter((f) => f.endsWith(".ts"));
     for (const f of files) {
       const content = fs.readFileSync(path.join(servicesDir, f), "utf8");
-      for (const m of content.matchAll(/action:\s*"([A-Z_]+)"/g)) {
-        expect(AUDIT_ACTION_LABELS[m[1]]).toBeDefined();
+      for (const m of content.matchAll(/writeAudit\([^,]+,\s*\{[\s\S]*?action:\s*"([A-Z_]+)"/g)) {
+        expect(AUDIT_ACTION_LABELS[m[1]], `Missing label for audit action ${m[1]} in ${f}`).toBeDefined();
       }
     }
     const dbDir = path.join(process.cwd(), "db");

@@ -14,6 +14,9 @@ export interface ConfirmDialogProps {
   loading?: boolean;
   /** When set, the user must type this exact string to enable the confirm button. */
   confirmTextMatch?: string;
+  whatChanges?: string;
+  whatDoesNotChange?: string;
+  howToUndo?: string;
   children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
@@ -28,6 +31,9 @@ export function ConfirmDialog({
   destructive = false,
   loading = false,
   confirmTextMatch,
+  whatChanges,
+  whatDoesNotChange,
+  howToUndo,
   children,
   onConfirm,
   onCancel,
@@ -80,6 +86,29 @@ export function ConfirmDialog({
         </div>
 
         <p className="mt-3 text-sm text-text-muted leading-relaxed">{description}</p>
+
+        {(whatChanges || whatDoesNotChange || howToUndo) && (
+          <div className="mt-3 space-y-1.5 rounded-input border border-border bg-surface p-3 text-xs text-slate-700">
+            {whatChanges && (
+              <div>
+                <span className="font-semibold text-slate-900">What changes: </span>
+                {whatChanges}
+              </div>
+            )}
+            {whatDoesNotChange && (
+              <div>
+                <span className="font-semibold text-slate-900">What stays unchanged: </span>
+                {whatDoesNotChange}
+              </div>
+            )}
+            {howToUndo && (
+              <div>
+                <span className="font-semibold text-slate-900">How to undo: </span>
+                {howToUndo}
+              </div>
+            )}
+          </div>
+        )}
 
         {children && <div className="mt-4">{children}</div>}
 

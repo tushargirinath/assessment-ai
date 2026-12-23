@@ -92,7 +92,7 @@ function FormattedPlainTextPreview({ text }: { text: string }) {
     flushBullets(`b-${idx}`);
     if (line.length <= 60 && line.endsWith(":")) {
       blocks.push(
-        <h4 key={`h-${idx}`} className="pt-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
+        <h4 key={`h-${idx}`} className="pt-2 text-xs font-semibold tracking-wide text-text-muted">
           {line}
         </h4>
       );
@@ -928,7 +928,7 @@ export function JobDescriptionEditor({
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
                         s.publishStatus === "LIVE" && s.active
                           ? "border-slate-200 bg-slate-50 text-text"
-                          : "border-amber-200 bg-amber-50 text-amber-900"
+                          : "border-blue-200 bg-surface text-slate-800"
                       }`}
                     >
                       <Link
@@ -956,7 +956,7 @@ export function JobDescriptionEditor({
               )}
 
               {skills.some((s) => s.publishStatus === "DRAFT") && (
-                <p className="text-[11px] text-amber-800">
+                <p className="text-[11px] text-slate-600">
                   Draft skills are hidden from candidates until those skills are Live.
                 </p>
               )}
@@ -987,7 +987,7 @@ export function JobDescriptionEditor({
                             />
                             <span>{s.name}</span>
                             {s.publishStatus === "DRAFT" && (
-                              <span className="text-amber-800">(Draft)</span>
+                              <span className="text-slate-600">(Draft)</span>
                             )}
                           </label>
                         ))}
@@ -1018,7 +1018,7 @@ export function JobDescriptionEditor({
                             />
                             <span>{s.name}</span>
                             {s.publishStatus === "DRAFT" && (
-                              <span className="text-amber-800">(Draft)</span>
+                              <span className="text-slate-600">(Draft)</span>
                             )}
                           </label>
                         ))}
@@ -1080,7 +1080,7 @@ export function JobDescriptionEditor({
             <div className="rounded-card border border-border bg-white p-5 shadow-card space-y-2">
               <h2 className="text-sm font-semibold text-text">Readiness</h2>
               {readiness.issues.length === 0 ? (
-                <div className="flex items-start gap-2 rounded-card border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                <div className="flex items-start gap-2 rounded-card border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>Ready to publish.</span>
                 </div>
@@ -1091,7 +1091,7 @@ export function JobDescriptionEditor({
                     className={`flex items-start gap-2 rounded-card border p-3 text-xs ${
                       issue.severity === "BLOCKER"
                         ? "border-red-200 bg-red-50 text-red-800"
-                        : "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-blue-200 bg-surface text-slate-800"
                     }`}
                   >
                     {issue.severity === "BLOCKER" ? (

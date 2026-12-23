@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
 import { finalizeAssessment, isAssessmentExpired } from "@/lib/assessment-finalizer";
+import { checkAutosaveInMemoryRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 
 const MAX_CODE_BYTES = 20 * 1024; // 20 KB limit (Amendment 3)
 
@@ -20,6 +22,11 @@ export async function PUT(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = checkAutosaveInMemoryRateLimit(user.id, "autosave_code");
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.resetTimeMs);
     }
 
     const { id } = await params;
@@ -94,11 +101,7 @@ export async function PUT(
     }
 
     return NextResponse.json({ success: true, savedAt: new Date().toISOString() });
-  } catch (err: any) {
-    console.error("Error autosaving code:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to save code" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "PUT /api/assessments/[id]/code", "Failed to save code");
   }
 }

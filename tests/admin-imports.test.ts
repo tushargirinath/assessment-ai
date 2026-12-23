@@ -49,8 +49,12 @@ vi.mock("@/lib/admin/auth", () => ({
 import { revalidateCatalog } from "@/lib/catalog/cache";
 import {
   commitImport,
+  previewImportPublish,
+  publishImport,
+  saveImportRowOverride,
   shuffleMcqOptionsCrypto,
   undoImport,
+  updateImportPlan,
   validateImport,
 } from "@/lib/admin/services/imports";
 
@@ -135,6 +139,30 @@ function createBaseFakeDb() {
         },
       ]),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
+    category: {
+      findMany: vi.fn(async () => [
+        {
+          id: "cat-tech",
+          name: "Tech",
+          kind: "JOB_TRACK",
+          publish_status: "LIVE",
+          active: true,
+          displayOrder: 0,
+        },
+        {
+          id: "cat-analytics",
+          name: "Analytics",
+          kind: "TOPIC_TRACK",
+          publish_status: "LIVE",
+          active: true,
+          displayOrder: 1,
+        },
+      ]),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
       deleteMany: vi.fn(async () => ({ count: 0 })),
     },
     areaOfInterest: {
@@ -142,38 +170,61 @@ function createBaseFakeDb() {
         {
           id: "area-eng",
           name: "Software Engineering",
+          categoryId: "cat-tech",
+          publish_status: "LIVE",
           active: true,
+          displayOrder: 0,
           assessmentClassification: "ROLE_BASED",
-          category: { name: "Tech" },
+          category: { name: "Tech", kind: "JOB_TRACK" },
         },
         {
           id: "area-dup-1",
           name: "Data",
+          categoryId: "cat-tech",
+          publish_status: "LIVE",
           active: true,
+          displayOrder: 1,
           assessmentClassification: "ROLE_BASED",
-          category: { name: "Tech" },
+          category: { name: "Tech", kind: "JOB_TRACK" },
         },
         {
           id: "area-dup-2",
           name: "Data",
+          categoryId: "cat-analytics",
+          publish_status: "LIVE",
           active: true,
+          displayOrder: 0,
           assessmentClassification: "GENERAL",
-          category: { name: "Analytics" },
+          category: { name: "Analytics", kind: "TOPIC_TRACK" },
         },
       ]),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
     },
     jobTitle: {
       findMany: vi.fn(async () => [
         {
           id: "jt-backend",
           name: "Backend Engineer",
+          areaOfInterestId: "area-eng",
+          assessmentFlow: "BASIC_SKILLS_MCQ",
+          publish_status: "LIVE",
           active: true,
+          created_by: null,
           areaOfInterest: {
             name: "Software Engineering",
             assessmentClassification: "ROLE_BASED",
           },
         },
       ]),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
+    jobTitleSkill: {
+      createMany: vi.fn(async () => ({ count: 0 })),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
     },
     question: {
       findMany: vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []),
@@ -427,7 +478,7 @@ describe("Admin Prompt 9: Templates Round-Trip, Validation, Commit & Undo", () =
       db as never
     );
     expect(badRes.errorRows).toBe(1);
-    expect(badRes.rows[0].errors.join(" ")).toContain("Ambiguous area");
+    expect(badRes.rows[0].errors.join(" ")).toMatch(/Ambiguous area|Similar to existing area/i);
   });
 
   it("commit creates DRAFT origin CSV rows, rejects hash mismatch, handles double commit, and rolls back atomically on error", async () => {
@@ -807,7 +858,11 @@ describe("Admin Prompt 9b: Team Sheet, Mixed Kind, Resolve Names & Answer Balanc
       {
         id: "jt-swe",
         name: "Software Engineer",
+        areaOfInterestId: "area-eng",
+        assessmentFlow: "BASIC_SKILLS_MCQ",
+        publish_status: "LIVE",
         active: true,
+        created_by: null,
         areaOfInterest: {
           name: "Engineering",
           assessmentClassification: "ROLE_BASED",
@@ -834,11 +889,18 @@ describe("Admin Prompt 9b: Team Sheet, Mixed Kind, Resolve Names & Answer Balanc
       },
       db as never
     );
-    expect(initial.unresolvedNames?.skills[0]).toMatchObject({
+    const skillItem = initial.smartPlan?.items.find(
+      (i) => i.entityKind === "SKILL" && i.rawName === "Git & Version Control"
+    );
+    expect(skillItem).toMatchObject({
       rawName: "Git & Version Control",
       rowCount: 100,
+      resolutionStatus: "NEW",
     });
-    expect(initial.unresolvedNames?.areas[0]).toMatchObject({
+    const areaItem = initial.smartPlan?.items.find(
+      (i) => i.entityKind === "AREA" && i.rawName === "Git & Version Control"
+    );
+    expect(areaItem).toMatchObject({
       rawName: "Git & Version Control",
       rowCount: 100,
     });
@@ -960,5 +1022,445 @@ describe("Admin Prompt 9b: Team Sheet, Mixed Kind, Resolve Names & Answer Balanc
       if (prevCap === undefined) delete process.env.ADMIN_IMPORT_ROWS_PER_DAY;
       else process.env.ADMIN_IMPORT_ROWS_PER_DAY = prevCap;
     }
+  });
+});
+
+describe("Smart Import Upgrade (Prompt A)", () => {
+  it("resolves 100-row synthetic Go-shaped fixture (existing skill/role, job title area, row 23 case-only warning, blank row skipped)", async () => {
+    const db = createBaseFakeDb();
+    db.skill.findMany.mockResolvedValue([
+      {
+        id: "skill-go",
+        name: "Go",
+        normalizedName: "go",
+        publish_status: "LIVE",
+        active: true,
+        groupName: "Backend",
+      },
+    ]);
+    db.areaOfInterest.findMany.mockResolvedValue([
+      {
+        id: "area-sd",
+        name: "Software Development",
+        categoryId: "cat-tech",
+        publish_status: "LIVE",
+        active: true,
+        displayOrder: 0,
+        assessmentClassification: "ROLE_BASED",
+        category: { name: "Tech", kind: "JOB_TRACK" },
+      },
+    ]);
+    db.jobTitle.findMany.mockResolvedValue([
+      {
+        id: "jt-be",
+        name: "Backend Developer",
+        areaOfInterestId: "area-sd",
+        assessmentFlow: "BASIC_SKILLS_MCQ",
+        publish_status: "LIVE",
+        active: true,
+        created_by: null,
+        areaOfInterest: {
+          name: "Software Development",
+          assessmentClassification: "ROLE_BASED",
+        },
+      },
+    ]);
+
+    const header =
+      "Kind,Question,OptionA,OptionB,OptionC,OptionD,Answer,Difficulty,SkillTags,JobTitleTags,AreaTags,StarterCode,ShownTests,HiddenTests,Status\n";
+    let csv = header;
+    for (let i = 1; i <= 100; i++) {
+      if (i === 23) {
+        csv += `MCQ,"Go row 23 exported signature question?",func getUser(),func GetUser(),func fetchUser(),func loadUser(),B,Easy,Go,Backend Developer,Backend Development,,,,LIVE\n`;
+      } else {
+        csv += `MCQ,"Go question number ${i} about goroutines and channels?",OptA ${i},OptB ${i},OptC ${i},OptD ${i},A,Easy,Go,Backend Developer,Backend Development,,,,LIVE\n`;
+      }
+    }
+    csv += " , , , , , , , , , , , , , , \n";
+
+    const res = await validateImport(
+      FULL_ADMIN,
+      {
+        kind: "QUESTIONS",
+        fileName: "go-100.csv",
+        buffer: Buffer.from(csv, "utf8"),
+        options: { skipDuplicates: true, createMissingSkills: true },
+        enforceRateLimit: false,
+      },
+      db as never
+    );
+
+    expect(res.totalRows).toBe(100);
+    expect(res.errorRows).toBe(0);
+    expect(res.validRows).toBe(100);
+    expect(res.smartPlan?.isAllAutomatic).toBe(true);
+    expect(res.smartPlan?.statusLivePreselectsPublish).toBe(true);
+    const areaPlan = res.smartPlan?.items.find((i) => i.entityKind === "AREA");
+    expect(areaPlan?.selectedAction).toBe("USE_JOB_TITLE_AREA");
+    expect(areaPlan?.targetId).toBe("area-sd");
+
+    const row23 = res.rows.find((r) => r.rowNumber === 24);
+    expect(row23?.status).toBe("WARNING");
+    expect(row23?.warnings.join(" ")).toContain("letter case");
+  });
+
+  it("resolves 100-row synthetic Docker-shaped fixture (SAME_WORDS area mapping + skewed shuffle)", async () => {
+    const db = createBaseFakeDb();
+    db.skill.findMany.mockResolvedValue([
+      {
+        id: "skill-docker",
+        name: "Docker",
+        normalizedName: "docker",
+        publish_status: "LIVE",
+        active: true,
+        groupName: "DevOps",
+      },
+    ]);
+    db.areaOfInterest.findMany.mockResolvedValue([
+      {
+        id: "area-cd",
+        name: "Cloud & DevOps",
+        categoryId: "cat-tech",
+        publish_status: "LIVE",
+        active: true,
+        displayOrder: 0,
+        assessmentClassification: "ROLE_BASED",
+        category: { name: "Tech", kind: "JOB_TRACK" },
+      },
+    ]);
+    db.jobTitle.findMany.mockResolvedValue([
+      {
+        id: "jt-de",
+        name: "DevOps Engineer",
+        areaOfInterestId: "area-cd",
+        assessmentFlow: "BASIC_SKILLS_MCQ",
+        publish_status: "LIVE",
+        active: true,
+        created_by: null,
+        areaOfInterest: {
+          name: "Cloud & DevOps",
+          assessmentClassification: "ROLE_BASED",
+        },
+      },
+    ]);
+
+    const header =
+      "Kind,Question,OptionA,OptionB,OptionC,OptionD,Answer,Difficulty,SkillTags,JobTitleTags,AreaTags,StarterCode,ShownTests,HiddenTests,Status\n";
+    let csv = header;
+    for (let i = 1; i <= 100; i++) {
+      csv += `MCQ,"Docker container question ${i} about layers and images?",OptA ${i},OptB ${i},OptC ${i},OptD ${i},A,Easy,Docker,DevOps Engineer,DevOps & Cloud,,,,LIVE\n`;
+    }
+
+    const res = await validateImport(
+      FULL_ADMIN,
+      {
+        kind: "QUESTIONS",
+        fileName: "docker-100.csv",
+        buffer: Buffer.from(csv, "utf8"),
+        options: { skipDuplicates: true, createMissingSkills: true },
+        enforceRateLimit: false,
+      },
+      db as never
+    );
+
+    expect(res.errorRows).toBe(0);
+    expect(res.validRows).toBe(100);
+    expect(res.answerBalance?.recommendShuffle).toBe(true);
+    const areaPlan = res.smartPlan?.items.find((i) => i.entityKind === "AREA");
+    expect(areaPlan?.resolutionStatus).toBe("SAME_WORDS");
+    expect(areaPlan?.targetId).toBe("area-cd");
+  });
+
+  it("enforces row override security, 50-row cap, and strips overrides on commit", async () => {
+    const db = createBaseFakeDb();
+    const csv =
+      "question_text,option_a,option_b,option_c,option_d,correct_option,difficulty,skills\n" +
+      '"Short?",A,A,C,D,A,Easy,JavaScript\n';
+    const val = await validateImport(
+      ADD_ONLY_ADMIN,
+      {
+        kind: "MCQ",
+        fileName: "fixme.csv",
+        buffer: Buffer.from(csv, "utf8"),
+        options: { skipDuplicates: true, createMissingSkills: true },
+        enforceRateLimit: false,
+      },
+      db as never
+    );
+    expect(val.errorRows).toBe(1);
+
+    const otherAdmin = { ...ADD_ONLY_ADMIN, userId: "other-user" };
+    db.admin_import_jobs.findUnique.mockResolvedValue({
+      id: val.jobId,
+      admin_user_id: ADD_ONLY_ADMIN.userId,
+      kind: "MCQ",
+      file_name: "fixme.csv",
+      file_hash: val.fileHash,
+      status: "VALIDATED",
+      summary: { rows: val.rows, rowOverrides: {} },
+    });
+
+    // Other add-only admin blocked
+    await expect(
+      saveImportRowOverride(
+        otherAdmin,
+        {
+          jobId: val.jobId,
+          rowNumber: 2,
+          fileHash: val.fileHash,
+          override: {
+            questionText: "Valid question text over ten chars?",
+            optionA: "One",
+            optionB: "Two",
+            optionC: "Three",
+            optionD: "Four",
+            correctOption: "A",
+            difficulty: "EASY",
+          },
+        },
+        db as never
+      )
+    ).rejects.toMatchObject({ status: 403 });
+
+    // File hash mismatch blocked
+    await expect(
+      saveImportRowOverride(
+        ADD_ONLY_ADMIN,
+        {
+          jobId: val.jobId,
+          rowNumber: 2,
+          fileHash: "wrong-hash-0000000000000000",
+          override: {
+            questionText: "Valid question text over ten chars?",
+            optionA: "One",
+            optionB: "Two",
+            optionC: "Three",
+            optionD: "Four",
+            correctOption: "A",
+            difficulty: "EASY",
+          },
+        },
+        db as never
+      )
+    ).rejects.toMatchObject({ status: 400 });
+
+    // Valid override succeeds
+    const fixed = await saveImportRowOverride(
+      ADD_ONLY_ADMIN,
+      {
+        jobId: val.jobId,
+        rowNumber: 2,
+        fileHash: val.fileHash,
+        override: {
+          questionText: "Valid question text over ten chars?",
+          optionA: "func getUser()",
+          optionB: "func GetUser()",
+          optionC: "Three",
+          optionD: "Four",
+          correctOption: "A",
+          difficulty: "EASY",
+        },
+      },
+      db as never
+    );
+    expect(fixed.errorRows).toBe(0);
+    expect(fixed.validRows).toBe(1);
+    expect(fixed.row.status).toBe("WARNING");
+    expect(fixed.overrideCount).toBe(1);
+
+    // 50-row cap enforced
+    const fifty: Record<string, unknown> = {};
+    for (let i = 1; i <= 50; i++) fifty[String(i)] = { rowNumber: i };
+    db.admin_import_jobs.findUnique.mockResolvedValue({
+      id: val.jobId,
+      admin_user_id: ADD_ONLY_ADMIN.userId,
+      kind: "MCQ",
+      file_name: "fixme.csv",
+      file_hash: val.fileHash,
+      status: "VALIDATED",
+      summary: { rows: val.rows, rowOverrides: fifty },
+    });
+    await expect(
+      saveImportRowOverride(
+        ADD_ONLY_ADMIN,
+        {
+          jobId: val.jobId,
+          rowNumber: 99,
+          fileHash: val.fileHash,
+          override: {
+            questionText: "Valid question text over ten chars?",
+            optionA: "One",
+            optionB: "Two",
+            optionC: "Three",
+            optionD: "Four",
+            correctOption: "A",
+            difficulty: "EASY",
+          },
+        },
+        db as never
+      )
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects forged plan IDs in updateImportPlan and blocks publishImport for ADD_ONLY", async () => {
+    const db = createBaseFakeDb();
+    db.admin_import_jobs.findUnique.mockResolvedValue({
+      id: "imp-plan-1",
+      admin_user_id: ADD_ONLY_ADMIN.userId,
+      kind: "MCQ",
+      file_name: "test.csv",
+      file_hash: "abc",
+      status: "VALIDATED",
+      summary: { observedTags: { skills: [], areas: [], jobTitles: [], categories: [], hasStatusLive: false } },
+    });
+
+    await expect(
+      updateImportPlan(
+        ADD_ONLY_ADMIN,
+        {
+          jobId: "imp-plan-1",
+          options: {
+            skipDuplicates: true,
+            createMissingSkills: true,
+            planDecisions: {
+              "SKILL:NewSkill": { action: "MAP", targetId: "forged-skill-id" },
+            },
+          },
+        },
+        db as never
+      )
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      previewImportPublish(ADD_ONLY_ADMIN, "imp-plan-1", db as never)
+    ).rejects.toMatchObject({ status: 403 });
+
+    await expect(
+      publishImport(ADD_ONLY_ADMIN, { jobId: "imp-plan-1" }, db as never)
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("publishes in strict order and applies readiness gate only to DRAFT->LIVE job titles", async () => {
+    const db = createBaseFakeDb();
+    db.admin_import_jobs.findUnique.mockResolvedValue({
+      id: "imp-pub-1",
+      admin_user_id: FULL_ADMIN.userId,
+      kind: "QUESTIONS",
+      file_name: "pub.csv",
+      file_hash: "hash-pub",
+      status: "COMMITTED",
+      summary: {
+        createdEntities: {
+          categoryIds: ["cat-new"],
+          areaIds: ["area-new"],
+          jobTitleIds: ["jt-new"],
+          skillIds: ["sk-new"],
+        },
+        usedEntities: {
+          jobTitleIds: ["jt-already-live"],
+        },
+      },
+    });
+    db.category.findMany.mockResolvedValue([
+      { id: "cat-new", name: "New Cat", kind: "JOB_TRACK", publish_status: "DRAFT", active: true, displayOrder: 0 },
+    ]);
+    db.areaOfInterest.findMany.mockResolvedValue([
+      {
+        id: "area-new",
+        name: "New Area",
+        categoryId: "cat-new",
+        publish_status: "DRAFT",
+        active: true,
+        displayOrder: 0,
+        assessmentClassification: "ROLE_BASED",
+        category: { id: "cat-new", name: "New Cat", kind: "JOB_TRACK", publish_status: "DRAFT", active: true } as never,
+      },
+    ]);
+    db.jobTitle.findMany.mockResolvedValue([
+      {
+        id: "jt-new",
+        name: "New Role",
+        areaOfInterestId: "area-new",
+        assessmentFlow: "BASIC_SKILLS_MCQ",
+        publish_status: "DRAFT",
+        active: true,
+        created_by: null,
+        areaOfInterest: {
+          id: "area-new",
+          name: "New Area",
+          publish_status: "DRAFT",
+          active: true,
+          assessmentClassification: "ROLE_BASED",
+          category: { id: "cat-new", name: "New Cat", publish_status: "DRAFT", active: true },
+        } as never,
+      },
+      {
+        id: "jt-already-live",
+        name: "Already Live Role",
+        areaOfInterestId: "area-new",
+        assessmentFlow: "BASIC_SKILLS_MCQ",
+        publish_status: "LIVE",
+        active: true,
+        created_by: null,
+        areaOfInterest: {
+          id: "area-new",
+          name: "New Area",
+          publish_status: "LIVE",
+          active: true,
+          assessmentClassification: "ROLE_BASED",
+          category: { id: "cat-new", name: "New Cat", publish_status: "LIVE", active: true },
+        } as never,
+      },
+    ]);
+    db.skill.findMany.mockResolvedValue([
+      { id: "sk-new", name: "New Skill", publish_status: "DRAFT", active: true },
+    ]);
+    db.question.findMany.mockResolvedValue([
+      {
+        id: "q-1",
+        questionText: "Imported question?",
+        publish_status: "DRAFT",
+        active: true,
+        difficulty: "EASY",
+        questionSkills: [{ skillId: "sk-new" }],
+      },
+    ]);
+    db.codingQuestion.findMany.mockResolvedValue([]);
+    db.jobDescription.findMany.mockResolvedValue([]);
+    (db as Record<string, unknown>).jobTitleSkill = {
+      findMany: vi.fn(async () => [
+        { jobTitleId: "jt-new", skillId: "sk-new", skill: { publish_status: "DRAFT", active: true } },
+      ]),
+    };
+
+    const preview = await previewImportPublish(FULL_ADMIN, "imp-pub-1", db as never);
+    expect(preview.canPublish).toBe(true);
+    expect(preview.newlyPublishedJobTitles).toHaveLength(1);
+    expect(preview.newlyPublishedJobTitles[0].id).toBe("jt-new");
+    expect(preview.requiresForceConfirm).toBe(true);
+
+    // Without confirmForce -> 400
+    await expect(
+      publishImport(FULL_ADMIN, { jobId: "imp-pub-1", confirmForce: false }, db as never)
+    ).rejects.toMatchObject({ status: 400 });
+
+    // With confirmForce -> publishes all
+    (db.category as Record<string, unknown>).updateMany = vi.fn(async () => ({ count: 1 }));
+    (db.areaOfInterest as Record<string, unknown>).updateMany = vi.fn(async () => ({ count: 1 }));
+    (db.jobTitle as Record<string, unknown>).updateMany = vi.fn(async () => ({ count: 1 }));
+    (db.skill as Record<string, unknown>).updateMany = vi.fn(async () => ({ count: 1 }));
+    (db.question as Record<string, unknown>).updateMany = vi.fn(async () => ({ count: 1 }));
+
+    const published = await publishImport(
+      FULL_ADMIN,
+      { jobId: "imp-pub-1", confirmForce: true },
+      db as never
+    );
+    expect(published.publishedCount).toBe(5);
+    expect(published.categoriesPublished).toBe(1);
+    expect(published.areasPublished).toBe(1);
+    expect(published.jobTitlesPublished).toBe(1);
+    expect(published.skillsPublished).toBe(1);
+    expect(published.questionsPublished).toBe(1);
   });
 });

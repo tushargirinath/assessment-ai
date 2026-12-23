@@ -215,7 +215,7 @@ export function SkillFormModal({
           )}
 
           {isEdit && skill!.publishStatus === "LIVE" && watchedName.trim() !== skill!.name && (
-            <div className="rounded-card border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-card border border-blue-200 bg-surface px-3 py-2 text-xs text-slate-800">
               Renaming a Live skill updates it across {skill!.jobTitlesCount} job title(s),{" "}
               {skill!.questionsCount} question(s), and {skill!.libraryJdsCount} library JD(s).
             </div>
@@ -242,12 +242,12 @@ export function SkillFormModal({
             {!similarCheck?.duplicateError &&
               similarCheck &&
               similarCheck.similar.length > 0 && (
-                <div className="mt-2 rounded-card border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                <div className="mt-2 rounded-card border border-blue-200 bg-surface p-2.5 text-xs text-slate-800">
                   <div className="flex items-center gap-1.5 font-medium">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     <span>Similar existing skill(s) found (you can still save):</span>
                   </div>
-                  <p className="mt-1 text-amber-800">
+                  <p className="mt-1 text-slate-700">
                     {similarCheck.similar.map((s) => s.name).join(", ")}
                   </p>
                 </div>

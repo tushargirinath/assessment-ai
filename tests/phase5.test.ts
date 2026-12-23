@@ -33,6 +33,14 @@ vi.mock("@/lib/db", () => ({
               )
               .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
           },
+          count: async ({ where }: any) => {
+            return mockRateRows.filter(
+              (r) =>
+                (!where.userId || r.userId === where.userId) &&
+                r.kind === where.kind &&
+                r.createdAt >= where.createdAt.gte
+            ).length;
+          },
           create: async ({ data }: any) => {
             mockRateRows.push(data);
             return data;

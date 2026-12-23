@@ -11,8 +11,10 @@
 .env*.local
 .env.local
 .env.development.local
+.env.staging.local
 .env.test.local
 .env.production.local
+.production-supabase-ref
 
 # Python
 ai-service/venv/
@@ -26,6 +28,7 @@ ai-service/data/*.db
 test-results/
 playwright-report/
 tsconfig.tsbuildinfo
+local-samples/
 
 # IDE & OS
 .vscode/

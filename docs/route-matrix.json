@@ -1,0 +1,702 @@
+[
+  {
+    "path": "app/admin/admins/page.tsx",
+    "authLevel": "admin_full_mfa",
+    "enforcement": "requireFullAdmin"
+  },
+  {
+    "path": "app/admin/areas/[id]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/audit/page.tsx",
+    "authLevel": "admin_full_mfa",
+    "enforcement": "requireFullAdmin"
+  },
+  {
+    "path": "app/admin/categories/[id]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/categories/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/coverage/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/imports/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/job-titles/[id]/job-descriptions/[jdId]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/job-titles/[id]/job-descriptions/new/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/job-titles/[id]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/job-titles/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/layout.tsx",
+    "authLevel": "admin_aal1",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/questions/[id]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/questions/generate/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/questions/new/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/questions/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/security/setup/page.tsx",
+    "authLevel": "admin_aal1",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/security/verify/page.tsx",
+    "authLevel": "admin_aal1",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/skills/[id]/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/admin/skills/page.tsx",
+    "authLevel": "admin_mfa",
+    "enforcement": "requireAdmin"
+  },
+  {
+    "path": "app/api/admin/admins/[id]/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/admins/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/ai/budget/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/areas/[id]/impact/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/areas/[id]/move/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/areas/[id]/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/areas/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/areas/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/audit/export/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/audit/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/categories/[id]/impact/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/categories/[id]/move/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/categories/[id]/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/categories/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/categories/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/ai-dependency/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/areas/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/gaps.csv/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/overview/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/roles/[id]/publish-package/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/roles/[id]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/roles/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/coverage/skills/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/commit/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/errors.csv/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/plan/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/publish/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/reasons.csv/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/rows/[rowNumber]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/spot-check/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/[jobId]/undo/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/quick/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/templates/[kind]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/imports/validate/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/default/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/duplicate/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/skills/[skillId]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/skills/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/skills/suggest/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-descriptions/generate/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/impact/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/job-descriptions/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/questions/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/readiness/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/skills/[skillId]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/skills/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/job-titles/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/me/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/duplicate/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/impact/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/readiness/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/[id]/verify/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/bulk-status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/filters/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/generate/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/generate/save/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/questions/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/search/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/security/enroll/route.ts",
+    "authLevel": "admin_api_aal1",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/security/factors/[factorId]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/security/factors/route.ts",
+    "authLevel": "admin_api_aal1",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/security/verify/route.ts",
+    "authLevel": "admin_api_aal1",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/[id]/impact/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/[id]/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/[id]/status/route.ts",
+    "authLevel": "admin_api_full_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/groups/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/admin/skills/similar/route.ts",
+    "authLevel": "admin_api_mfa",
+    "enforcement": "adminRoute"
+  },
+  {
+    "path": "app/api/ai/quota/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/ai/warmup/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/abandon/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/answers/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/availability/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/code/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/coding/[qid]/run/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/coding/[qid]/submit/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/config/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/generate/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/jd/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/jds/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/questions/[qid]/replace/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/questions/[qid]/review/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/report.pdf/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/result/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/skills/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/start/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/submit/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/[id]/take/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/availability/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/assessments/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/catalog/areas/[slug]/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/catalog/categories/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/catalog/job-titles/[slug]/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/cron/cleanup/route.ts",
+    "authLevel": "cron_secret",
+    "enforcement": "verifyBearerCronSecret"
+  },
+  {
+    "path": "app/api/csp-report/route.ts",
+    "authLevel": "public_rate_limited",
+    "enforcement": "checkCspReportRateLimit"
+  },
+  {
+    "path": "app/api/runner/health/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/api/skills/search/route.ts",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/generate/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/jd/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/preview/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/result/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/skills/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/[id]/take/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/new/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/assessments/page.tsx",
+    "authLevel": "candidate",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/auth/signout/route.ts",
+    "authLevel": "public",
+    "enforcement": "supabase.auth.signOut"
+  },
+  {
+    "path": "app/layout.tsx",
+    "authLevel": "public",
+    "enforcement": "PUBLIC"
+  },
+  {
+    "path": "app/login/page.tsx",
+    "authLevel": "public",
+    "enforcement": "PUBLIC"
+  },
+  {
+    "path": "app/page.tsx",
+    "authLevel": "public_optional_user",
+    "enforcement": "getCurrentUser"
+  },
+  {
+    "path": "app/signup/page.tsx",
+    "authLevel": "public",
+    "enforcement": "PUBLIC"
+  }
+]

@@ -7,7 +7,10 @@ import { AdminApiError } from "@/lib/admin/api";
 import { writeAudit } from "@/lib/admin/audit";
 import { CATALOG_CACHE_TAGS, revalidateCatalog } from "@/lib/catalog/cache";
 import { buildInjectionSafeCsv } from "@/lib/admin/imports/csv";
-import { checkAdminCoverageExportRateLimit } from "@/lib/rate-limit";
+import {
+  checkAdminCoverageExportRateLimit,
+  getCandidateCodeRunsQuotaStatus,
+} from "@/lib/rate-limit";
 import { getAdminAiBudgetStatus } from "@/lib/admin/aiBudget";
 import { getDailyAiQuotaStatus } from "@/lib/ai-quota";
 import {
@@ -156,6 +159,8 @@ export interface CoverageOverviewDTO {
   adminAiDailyLimit: number;
   candidateAiUsedToday: number;
   candidateAiDailyLimit: number;
+  candidateCodeRunsRemaining: number;
+  candidateCodeRunsDailyLimit: number;
 }
 
 function assertCanView(admin: AdminUser): void {
@@ -810,6 +815,8 @@ export async function getSharedCoverageOverview(
     | "adminAiDailyLimit"
     | "candidateAiUsedToday"
     | "candidateAiDailyLimit"
+    | "candidateCodeRunsRemaining"
+    | "candidateCodeRunsDailyLimit"
   >
 > {
   const thresholds = getCoverageThresholds();
@@ -907,10 +914,11 @@ export async function getCoverageOverview(
 ): Promise<CoverageOverviewDTO> {
   assertCanView(admin);
 
-  const [shared, adminAi, candidateAi] = await Promise.all([
+  const [shared, adminAi, candidateAi, candidateCode] = await Promise.all([
     getSharedCoverageOverview(db),
     getAdminAiBudgetStatus(admin.userId),
     getDailyAiQuotaStatus(),
+    getCandidateCodeRunsQuotaStatus(),
   ]);
 
   return {
@@ -919,6 +927,8 @@ export async function getCoverageOverview(
     adminAiDailyLimit: adminAi.dailyLimit,
     candidateAiUsedToday: candidateAi.requestsToday,
     candidateAiDailyLimit: candidateAi.dailyLimit,
+    candidateCodeRunsRemaining: candidateCode.remaining24h,
+    candidateCodeRunsDailyLimit: candidateCode.dailyLimit,
   };
 }
 

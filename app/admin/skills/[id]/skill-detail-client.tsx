@@ -277,7 +277,7 @@ export function SkillDetailClient({
           </p>
           {(impact.ineligibleMcqQuestionsCount > 0 ||
             impact.ineligibleCodingQuestionsCount > 0) && (
-            <p className="font-medium text-amber-800">
+            <p className="font-medium text-slate-800">
               Sole Live skill for {impact.ineligibleMcqQuestionsCount} MCQ and{" "}
               {impact.ineligibleCodingQuestionsCount} coding question(s)
             </p>

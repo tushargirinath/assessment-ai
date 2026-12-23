@@ -146,7 +146,7 @@ export function JobTitleJdsTab({
           className="rounded-card border border-border bg-white shadow-card"
         >
           <div className="border-b border-border bg-surface-muted/50 px-5 py-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+            <h3 className="text-xs font-semibold tracking-wide text-text-muted">
               {group.bandLabel} ({group.items.length})
             </h3>
           </div>
@@ -193,7 +193,7 @@ export function JobTitleJdsTab({
                             className={`rounded-full border px-2 py-0.5 text-[11px] ${
                               s.publishStatus === "LIVE" && s.active
                                 ? "border-slate-200 bg-white text-text"
-                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                : "border-blue-200 bg-surface text-slate-800"
                             }`}
                           >
                             {s.name}

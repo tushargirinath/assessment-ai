@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
 import { canAnswer } from "@/lib/assessment-state";
 import { finalizeAssessment, isAssessmentExpired } from "@/lib/assessment-finalizer";
+import { checkAutosaveInMemoryRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { candidateServerError } from "@/lib/api-error";
 
 const SaveAnswerSchema = z.object({
   assessmentQuestionId: z.string().min(1),
@@ -19,6 +21,11 @@ export async function PUT(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = checkAutosaveInMemoryRateLimit(user.id, "autosave_answer");
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.resetTimeMs);
     }
 
     const { id } = await params;
@@ -110,11 +117,7 @@ export async function PUT(
       assessmentQuestionId: validated.assessmentQuestionId,
       selectedOptionKey: validated.selectedOptionKey,
     });
-  } catch (err: any) {
-    console.error("Error saving answer:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to save answer" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "PUT /api/assessments/[id]/answers", "Failed to save answer");
   }
 }

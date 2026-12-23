@@ -4,6 +4,10 @@ import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
 import { liveSkill } from "@/lib/catalog/visibility";
 import {
+  isCandidateCodingRequiresLibrary,
+  isRoleCodingAvailable,
+} from "@/lib/catalog/coding-availability";
+import {
   UpdateAssessmentConfigSchema,
   validateFlowRules,
 } from "@/lib/validations/assessment";
@@ -108,6 +112,21 @@ export async function PATCH(
   }
 
   const config = validation.data;
+
+  if (config.mode === "CODING" && isCandidateCodingRequiresLibrary()) {
+    const codingOk = assessment.jobTitleId
+      ? await isRoleCodingAvailable(assessment.jobTitleId)
+      : false;
+    if (!codingOk) {
+      return NextResponse.json(
+        {
+          error:
+            "Coding challenges for this role are not available yet. Please choose Multiple Choice (MCQ) mode.",
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   // Validate skill IDs exist and are LIVE
   if (config.skillIds.length > 0) {

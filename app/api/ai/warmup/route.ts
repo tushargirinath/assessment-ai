@@ -11,7 +11,13 @@ export async function POST() {
 
   const rateCheck = await checkUserWarmupRateLimit(user.id);
   if (!rateCheck.allowed) {
-    return NextResponse.json({ ok: false, rateLimited: true }, { status: 429 });
+    const retryAfter = rateCheck.resetTimeMs
+      ? Math.max(1, Math.ceil((rateCheck.resetTimeMs - Date.now()) / 1000))
+      : 60;
+    return NextResponse.json(
+      { ok: false, rateLimited: true },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
+    );
   }
 
   const result = await aiClient.warmUp();

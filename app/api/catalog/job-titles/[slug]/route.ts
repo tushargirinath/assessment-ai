@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { CATALOG_CACHE_TAGS } from "@/lib/catalog/cache";
 import { getLiveJobTitleBySlug } from "@/lib/catalog/queries";
+import { isRoleCodingAvailable } from "@/lib/catalog/coding-availability";
 import { JobTitleDTO } from "@/lib/dto/catalog.dto";
 import { AssessmentFlow } from "@/lib/constants";
 
@@ -37,6 +38,10 @@ export async function GET(
     return NextResponse.json({ error: "Job title not found" }, { status: 404 });
   }
 
+  const codingAvailable = jobTitle.supportsCodingMode
+    ? await isRoleCodingAvailable(jobTitle.id)
+    : false;
+
   const dto: JobTitleDTO = {
     id: jobTitle.id,
     areaOfInterestId: jobTitle.areaOfInterestId,
@@ -44,6 +49,7 @@ export async function GET(
     slug: jobTitle.slug,
     assessmentFlow: jobTitle.assessmentFlow as AssessmentFlow,
     supportsCodingMode: jobTitle.supportsCodingMode,
+    codingAvailable,
     description: jobTitle.description,
   };
 

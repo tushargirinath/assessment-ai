@@ -49,6 +49,28 @@ export function isTrapOptionText(text: string): boolean {
   );
 }
 
+/**
+ * Returns true when two or more options differ only by letter case
+ * (after trimming and collapsing repeated whitespace).
+ */
+export function hasCaseOnlyOptionDuplicates(
+  options: Array<{ text: string }>
+): boolean {
+  const exactSeen = new Set<string>();
+  const lowerSeen = new Set<string>();
+  for (const o of options) {
+    const exact = o.text.trim().replace(/\s+/g, " ");
+    if (!exact) continue;
+    const lower = exact.toLowerCase();
+    if (lowerSeen.has(lower) && !exactSeen.has(exact)) {
+      return true;
+    }
+    exactSeen.add(exact);
+    lowerSeen.add(lower);
+  }
+  return false;
+}
+
 export function isValidFunctionName(
   name: string,
   language: CodingLanguage
@@ -127,11 +149,13 @@ const mcqOptionsArraySchema = z
         message: "Exactly one option must be marked correct",
       });
     }
-    const distinctTexts = new Set(opts.map((o) => o.text.trim().toLowerCase()));
+    const distinctTexts = new Set(
+      opts.map((o) => o.text.trim().replace(/\s+/g, " "))
+    );
     if (distinctTexts.size !== 4) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "All 4 options must be distinct (case-insensitive)",
+        message: "All 4 options must be distinct",
       });
     }
   });

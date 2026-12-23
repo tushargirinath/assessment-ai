@@ -64,7 +64,7 @@ export function JobTitleQuestionsTab({
       ) : (
         <div className="overflow-x-auto rounded-card border border-border bg-white">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-slate-50 text-xs uppercase text-slate-500">
+            <thead className="border-b border-border bg-slate-50 text-xs font-medium text-slate-600">
               <tr>
                 <th className="px-4 py-3">Question</th>
                 <th className="px-4 py-3">Type</th>

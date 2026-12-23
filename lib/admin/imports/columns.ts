@@ -75,6 +75,13 @@ export const HEADER_ALIASES: Record<string, string> = {
   jobtitle: "job_title",
   experienceband: "experience_band",
   content: "content",
+  // Smart import optional metadata headers
+  category: "category",
+  categorytag: "category",
+  assessmenttype: "assessment_type",
+  assessmentflow: "assessment_type",
+  skillgroup: "skill_group",
+  groupname: "skill_group",
 };
 
 export const IMPORT_COLUMN_SPECS: Record<ImportKind, ImportColumnSpec[]> = {
@@ -91,28 +98,28 @@ export const IMPORT_COLUMN_SPECS: Record<ImportKind, ImportColumnSpec[]> = {
       required: true,
       description: "Answer option A.",
       limits: "1 to 300 characters",
-      allowedValues: "Distinct from B, C, D (case-insensitive)",
+      allowedValues: "Distinct from B, C, D (case-only difference is a warning)",
     },
     {
       key: "option_b",
       required: true,
       description: "Answer option B.",
       limits: "1 to 300 characters",
-      allowedValues: "Distinct from A, C, D (case-insensitive)",
+      allowedValues: "Distinct from A, C, D (case-only difference is a warning)",
     },
     {
       key: "option_c",
       required: true,
       description: "Answer option C.",
       limits: "1 to 300 characters",
-      allowedValues: "Distinct from A, B, D (case-insensitive)",
+      allowedValues: "Distinct from A, B, D (case-only difference is a warning)",
     },
     {
       key: "option_d",
       required: true,
       description: "Answer option D.",
       limits: "1 to 300 characters",
-      allowedValues: "Distinct from A, B, C (case-insensitive)",
+      allowedValues: "Distinct from A, B, C (case-only difference is a warning)",
     },
     {
       key: "correct_option",
@@ -890,4 +897,111 @@ export async function buildXlsxTemplate(
   zip.file("xl/worksheets/sheet2.xml", buildWorksheetXml(instructionsRows));
 
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+/**
+ * Neutralizes spreadsheet formula injection characters by prefixing with `'`.
+ */
+export function neutralizeFormulaCell(raw: string): string {
+  if (!raw) return "";
+  if (/^[=+\-@\t\r]/.test(raw)) {
+    return `'${raw}`;
+  }
+  return raw;
+}
+
+/**
+ * Auto-detects whether an uploaded sheet is a Questions sheet (MCQ/CODING)
+ * or a Job Descriptions sheet from its headers.
+ */
+export function detectImportKindFromHeaders(
+  headers: string[]
+): "QUESTIONS" | "JOB_DESCRIPTION" | null {
+  const canonical = new Set<string>();
+  for (const h of headers) {
+    const key = normalizeHeaderKey(h);
+    const mapped = HEADER_ALIASES[key];
+    if (mapped) canonical.add(mapped);
+  }
+  if (canonical.has("question_text") || canonical.has("problem_statement")) {
+    return "QUESTIONS";
+  }
+  if (canonical.has("content") && (canonical.has("job_title") || canonical.has("experience_band"))) {
+    return "JOB_DESCRIPTION";
+  }
+  return null;
+}
+
+/**
+ * Builds an Excel workbook of skipped rows with Row, Reason, and original columns
+ * (all cells neutralized against formula injection).
+ */
+export async function buildSkippedRowsXlsx(
+  headers: string[],
+  skippedRows: Array<{ rowNumber: number; cells: string[]; reason: string }>
+): Promise<{ buffer: Buffer; truncated: boolean }> {
+  const MAX_ROWS = 500;
+  const truncated = skippedRows.length > MAX_ROWS;
+  const slice = skippedRows.slice(0, MAX_ROWS);
+  const outHeaders = ["Row", "Reason", ...headers.map(neutralizeFormulaCell)];
+  const rows: string[][] = [
+    outHeaders,
+    ...slice.map((r) => [
+      String(r.rowNumber),
+      neutralizeFormulaCell(r.reason),
+      ...headers.map((_, idx) => neutralizeFormulaCell(r.cells[idx] ?? "")),
+    ]),
+  ];
+
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`
+  );
+  zip.file(
+    "xl/_rels/workbook.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`
+  );
+  zip.file(
+    "xl/workbook.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Skipped rows" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`
+  );
+  zip.file(
+    "xl/styles.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+  <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
+  <borders count="1"><border/></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>
+</styleSheet>`
+  );
+  zip.file("xl/worksheets/sheet1.xml", buildWorksheetXml(rows));
+
+  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return { buffer, truncated };
 }

@@ -28,6 +28,7 @@ import {
   ListQuestionsQuerySchema,
   UpdateCodingQuestionSchema,
   UpdateMcqQuestionSchema,
+  hasCaseOnlyOptionDuplicates,
   isTrapOptionText,
   normalizeQuestionForDupCheck,
 } from "@/lib/admin/validations/questions";
@@ -1190,6 +1191,15 @@ export async function getQuestionReadiness(
         severity: "WARNING",
         message:
           'One or more options use "All of the above" or "None of the above". Candidates see options shuffled, so positional phrasing can confuse them.',
+      });
+    }
+
+    if (hasCaseOnlyOptionDuplicates(options)) {
+      issues.push({
+        code: "CASE_ONLY_OPTION_DUPLICATE",
+        severity: "WARNING",
+        message:
+          "Two or more options differ only by letter case. Make sure that distinction is intentional.",
       });
     }
 

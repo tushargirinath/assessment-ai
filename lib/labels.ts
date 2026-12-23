@@ -136,3 +136,39 @@ export function formatDate(date: string | Date | null | undefined): string {
     year: "numeric",
   }).format(d);
 }
+
+/**
+ * Canonical Admin UI Glossary.
+ * Always use "Job title" (never "Role") in admin screens.
+ */
+export const ADMIN_TERMS = {
+  jobTitle: "Job title",
+  jobTitles: "Job titles",
+  skill: "Skill",
+  skills: "Skills",
+  area: "Area",
+  areas: "Areas",
+  category: "Category",
+  categories: "Categories",
+  question: "Question",
+  questions: "Questions",
+  draft: "Draft",
+  live: "Live",
+  archived: "Archived",
+  ready: "Ready",
+  usable: "Usable",
+  notReady: "Not ready",
+  imported: "Imported",
+  aiAssisted: "AI-assisted",
+} as const;
+
+export const ADMIN_PUBLISH_STATUS_LABELS: Record<string, string> = {
+  DRAFT: ADMIN_TERMS.draft,
+  LIVE: ADMIN_TERMS.live,
+};
+
+export const ADMIN_COVERAGE_LABELS: Record<string, string> = {
+  READY: ADMIN_TERMS.ready,
+  USABLE: ADMIN_TERMS.usable,
+  NOT_READY: ADMIN_TERMS.notReady,
+};

@@ -307,7 +307,7 @@ export function JobTitleSkillsTab({
       </div>
 
       {warnings.length > 0 && (
-        <div className="space-y-1.5 rounded-card border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+        <div className="space-y-1.5 rounded-card border border-blue-200 bg-surface p-3.5 text-xs text-slate-800">
           {warnings.map((w, idx) => (
             <div key={idx} className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -347,7 +347,7 @@ export function JobTitleSkillsTab({
                       </Link>
                       {jobTitlePublishStatus === "LIVE" &&
                         item.skillPublishStatus === "DRAFT" && (
-                          <p className="mt-0.5 text-[11px] text-amber-800">
+                          <p className="mt-0.5 text-[11px] text-slate-600">
                             Candidates cannot see this skill until it is Live.
                           </p>
                         )}
@@ -457,7 +457,7 @@ export function JobTitleSkillsTab({
             </div>
 
             {selectedDraftCount > 0 && (
-              <div className="mt-2 rounded-card border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+              <div className="mt-2 rounded-card border border-blue-200 bg-surface p-2 text-xs text-slate-800">
                 {selectedDraftCount} selected skill(s) are Draft — candidates cannot see them until they are Live.
               </div>
             )}

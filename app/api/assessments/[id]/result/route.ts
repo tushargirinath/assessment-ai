@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AssessmentResultDTO, SkillScoreDTO } from "@/lib/dto/question.dto";
+import { candidateServerError } from "@/lib/api-error";
 
 export async function GET(
   _request: NextRequest,
@@ -51,11 +52,7 @@ export async function GET(
       success: true,
       result: resultDto,
     });
-  } catch (err: any) {
-    console.error("Error retrieving assessment results:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to retrieve results" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "GET /api/assessments/[id]/result", "Failed to retrieve results");
   }
 }

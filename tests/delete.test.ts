@@ -6,6 +6,11 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  checkUserAbandonDeleteRateLimit: vi.fn(async () => ({ allowed: true, remaining: 59 })),
+  rateLimitResponse: vi.fn(),
+}));
+
 vi.mock("@/lib/db", () => {
   const mockTx = {
     assessmentQuestion: {

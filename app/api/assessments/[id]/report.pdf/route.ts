@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getOrGenerateAssessmentReport } from "@/lib/report-service";
+import { candidateServerError } from "@/lib/api-error";
 
 export async function GET(
   _request: NextRequest,
@@ -237,11 +238,7 @@ export async function GET(
         "Content-Disposition": `attachment; filename="assessment-report-${assessment.id}.pdf"`,
       },
     });
-  } catch (err: any) {
-    console.error("Failed to generate PDF report:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to generate report PDF" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return candidateServerError(err, "GET /api/assessments/[id]/report.pdf", "Failed to generate report PDF");
   }
 }

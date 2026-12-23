@@ -4,6 +4,11 @@ import { prisma } from "@/lib/db";
 import { generateId } from "@/lib/id";
 import { liveArea, liveCategory, liveJobTitle, liveSkill } from "@/lib/catalog/visibility";
 import {
+  isCandidateCodingRequiresLibrary,
+  isRoleCodingAvailable,
+} from "@/lib/catalog/coding-availability";
+import { checkUserCreateAssessmentRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import {
   CreateAssessmentInputSchema,
   validateFlowRules,
 } from "@/lib/validations/assessment";
@@ -20,6 +25,24 @@ export async function POST(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = await checkUserCreateAssessmentRateLimit(user.id);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.resetTimeMs);
+  }
+
+  const configuringCount = await prisma.assessment.count({
+    where: { userId: user.id, status: "CONFIGURING" },
+  });
+  if (configuringCount >= 20) {
+    return NextResponse.json(
+      {
+        error:
+          "You already have 20 draft assessments in progress. Please delete or complete an existing draft before creating a new one.",
+      },
+      { status: 400 }
+    );
   }
 
   let body: unknown;
@@ -103,6 +126,21 @@ export async function POST(request: NextRequest) {
   }
 
   const config = validation.data;
+
+  if (config.mode === "CODING" && isCandidateCodingRequiresLibrary()) {
+    const codingOk = input.jobTitleId
+      ? await isRoleCodingAvailable(input.jobTitleId)
+      : false;
+    if (!codingOk) {
+      return NextResponse.json(
+        {
+          error:
+            "Coding challenges for this role are not available yet. Please choose Multiple Choice (MCQ) mode.",
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   // Validate that all requested skill IDs actually exist and are LIVE
   if (config.skillIds.length > 0) {

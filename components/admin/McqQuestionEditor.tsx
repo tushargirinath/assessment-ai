@@ -32,7 +32,10 @@ import type {
   AdminQuestionReadinessDTO,
   QuestionDifficulty,
 } from "@/lib/admin/dto/questions";
-import { isTrapOptionText } from "@/lib/admin/validations/questions";
+import {
+  hasCaseOnlyOptionDuplicates,
+  isTrapOptionText,
+} from "@/lib/admin/validations/questions";
 
 export interface McqQuestionEditorProps {
   mode: "create" | "edit";
@@ -139,6 +142,7 @@ export function McqQuestionEditor({
     );
 
   const hasTrap = options.some((o) => isTrapOptionText(o.text));
+  const hasCaseOnlyDup = hasCaseOnlyOptionDuplicates(options);
 
   function toggleId(list: string[], id: string, max: number): string[] {
     if (list.includes(id)) return list.filter((x) => x !== id);
@@ -449,7 +453,7 @@ export function McqQuestionEditor({
                 className={`flex items-start gap-2 text-xs ${
                   issue.severity === "BLOCKER"
                     ? "text-red-700"
-                    : "text-amber-700"
+                    : "text-slate-700"
                 }`}
               >
                 {issue.severity === "BLOCKER" ? (
@@ -536,8 +540,13 @@ export function McqQuestionEditor({
                 Options (select the 1 correct answer)
               </label>
               {hasTrap && (
-                <span className="text-xs text-amber-700">
+                <span className="text-xs text-slate-700">
                   Warning: positional phrasing (&quot;All/None of the above&quot;)
+                </span>
+              )}
+              {hasCaseOnlyDup && (
+                <span className="text-xs text-slate-700">
+                  Warning: two or more options differ only by letter case
                 </span>
               )}
             </div>
@@ -877,7 +886,7 @@ export function McqQuestionEditor({
           )}
 
           {confirmAction === "PUBLISH" && question?.origin === "AI" && (
-            <label className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2.5 text-amber-900">
+            <label className="flex items-start gap-2 rounded border border-blue-200 bg-surface p-2.5 text-slate-800">
               <input
                 type="checkbox"
                 checked={confirmReviewed}

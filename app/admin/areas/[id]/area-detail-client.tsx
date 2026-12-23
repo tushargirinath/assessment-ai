@@ -240,7 +240,7 @@ export function AreaDetailClient({
                 : "Job-based"}
             </span>
             {isEmptyWarning && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
                 Hidden from candidates (no live{" "}
                 {area.assessmentClassification === "GENERAL"
                   ? "questions"

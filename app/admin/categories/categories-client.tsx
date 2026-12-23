@@ -399,7 +399,7 @@ export function CategoriesClient({
                           {cat.kind === "TOPIC_TRACK" ? "Topic track" : "Job track"}
                         </span>
                         {catEmptyWarning && (
-                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                          <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
                             Hidden from candidates (no live areas)
                           </span>
                         )}
@@ -476,7 +476,7 @@ export function CategoriesClient({
                         size="sm"
                         variant="secondary"
                         onClick={() => openStatusConfirm("category", cat, "PUBLISH")}
-                        className="h-7 px-2.5 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                        className="h-7 px-2.5 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
                       >
                         <Globe className="h-3.5 w-3.5" />
                         Publish
@@ -573,7 +573,7 @@ export function CategoriesClient({
                                     : "Job-based"}
                                 </span>
                                 {areaEmptyWarning && (
-                                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                  <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
                                     Hidden from candidates (no live{" "}
                                     {area.assessmentClassification === "GENERAL"
                                       ? "questions"
@@ -651,7 +651,7 @@ export function CategoriesClient({
                                         : "Publish area"
                                     }
                                     onClick={() => openStatusConfirm("area", area, "PUBLISH")}
-                                    className="h-7 px-2.5 text-xs gap-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                                    className="h-7 px-2.5 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
                                   >
                                     <Globe className="h-3.5 w-3.5" />
                                     Publish

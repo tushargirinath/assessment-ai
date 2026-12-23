@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { HowThisWorks } from "@/components/admin/HowThisWorks";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { FLOW_LABELS } from "@/lib/labels";
@@ -104,7 +105,7 @@ function LibraryShareMiniRow({
         className="h-1.5 w-10 overflow-hidden rounded bg-slate-200"
         title={`N=10: ${pct10}%, N=20: ${pct20}%`}
       >
-        <div className="h-full bg-emerald-600" style={{ width: `${pct10}%` }} />
+        <div className="h-full bg-blue-600" style={{ width: `${pct10}%` }} />
       </div>
       <span className="tabular-nums">
         {pct10}% / {pct20}%
@@ -354,21 +355,32 @@ export function CoverageClient({
 
       {banner && (
         <div
-          className={`rounded-lg border px-4 py-3 text-sm ${
-            banner.type === "ok"
+          className={`rounded-lg border px-4 py-3 text-sm ${banner.type === "ok"
               ? "border-blue-200 bg-blue-50 text-blue-800"
               : "border-red-200 bg-red-50 text-red-700"
-          }`}
+            }`}
         >
           {banner.text}
         </div>
       )}
 
+      <HowThisWorks title="How coverage and readiness work">
+        <p>
+          <strong>Ready:</strong> Meets minimum eligible library questions across Easy, Medium, and Hard difficulties.
+        </p>
+        <p>
+          <strong>Usable:</strong> Meets the minimum total and Medium question thresholds, but one or more difficulties are below target.
+        </p>
+        <p>
+          <strong>Not ready:</strong> Below the minimum library threshold; assessments will rely heavily on AI generation. Note: candidate 30-day history exclusions are per-user and are not subtracted from library coverage counts.
+        </p>
+      </HowThisWorks>
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-border pb-2">
         {(
           [
-            ["roles", "Roles"],
+            ["roles", "Job titles"],
             ["areas", "Topic areas"],
             ["skills", "Skills"],
             ["ai", "AI dependency"],
@@ -378,11 +390,10 @@ export function CoverageClient({
             key={id}
             type="button"
             onClick={() => switchTab(id)}
-            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
-              tab === id
+            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${tab === id
                 ? "bg-blue-600 text-white"
                 : "text-slate-600 hover:bg-slate-100"
-            }`}
+              }`}
           >
             {label}
           </button>
@@ -1052,14 +1063,14 @@ export function CoverageClient({
             </div>
 
             {publishTarget.postPublishState === "NOT_READY" && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2 text-xs text-amber-900">
+              <div className="rounded-lg border border-blue-200 bg-surface p-3 space-y-2 text-xs text-slate-800">
                 <label className="inline-flex items-center gap-2 font-medium">
                   <input
                     type="checkbox"
                     checked={forcePublish}
                     onChange={(e) => setForcePublish(e.target.checked)}
                   />
-                  <span>Force publish even though role is Not ready</span>
+                  <span>Force publish even though job title is Not ready</span>
                 </label>
                 {forcePublish && (
                   <input
@@ -1068,7 +1079,7 @@ export function CoverageClient({
                     value={confirmForce}
                     onChange={(e) => setConfirmForce(e.target.value)}
                     placeholder='Type "PUBLISH ANYWAY"'
-                    className="w-full rounded border border-amber-300 bg-white px-2.5 py-1.5 text-sm"
+                    className="w-full rounded border border-blue-300 bg-white px-2.5 py-1.5 text-sm"
                   />
                 )}
               </div>

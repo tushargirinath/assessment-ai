@@ -5,7 +5,7 @@ import { generateId } from "@/lib/id";
 import { validateLiveSetupChain } from "@/lib/catalog/queries";
 import { liveSkill } from "@/lib/catalog/visibility";
 import { aiClient } from "@/lib/ai-client";
-import { checkUserAiRateLimit } from "@/lib/rate-limit";
+import { checkUserAiRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import {
   selectQuestions,
   calculateAiSkillAllocation,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/selection/selectQuestions";
 import { canGenerate } from "@/lib/assessment-state";
 import { buildQuestionPreviewDTO } from "@/lib/dto/question.dto";
+import { candidateServerError } from "@/lib/api-error";
 import {
   MAX_SHORTFALL_RETRY_ROUNDS,
   MAX_AI_TIME_BUDGET_MS,
@@ -177,12 +178,10 @@ export async function POST(
       // Check AI rate limit (Amendment 5)
       const rateLimitCheck = await checkUserAiRateLimit(user.id);
       if (!rateLimitCheck.allowed) {
-        return NextResponse.json(
-          {
-            error:
-              "AI generation rate limit exceeded. Please wait before generating additional questions.",
-          },
-          { status: 429 }
+        return rateLimitResponse(
+          rateLimitCheck.resetTimeMs,
+          rateLimitCheck.message ||
+            "AI generation rate limit exceeded. Please wait before generating additional questions."
         );
       }
 
@@ -498,11 +497,12 @@ export async function POST(
       questions: createdQuestions.map(buildQuestionPreviewDTO),
     });
   } catch (err: any) {
-    console.error("Error generating assessment:", err);
-    const status = err.message?.includes("Concurrent") ? 409 : 500;
-    return NextResponse.json(
-      { error: err.message || "Failed to generate assessment questions" },
-      { status }
-    );
+    if (typeof err?.message === "string" && err.message.includes("Concurrent")) {
+      return NextResponse.json(
+        { error: "Assessment was modified concurrently. Please refresh and try again." },
+        { status: 409 }
+      );
+    }
+    return candidateServerError(err, "POST /api/assessments/[id]/generate", "Failed to generate assessment questions");
   }
 }

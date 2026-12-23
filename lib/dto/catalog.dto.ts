@@ -27,6 +27,7 @@ export interface JobTitleDTO {
   slug: string;
   assessmentFlow: AssessmentFlow;
   supportsCodingMode: boolean;
+  codingAvailable?: boolean;
   description: string | null;
 }
 
